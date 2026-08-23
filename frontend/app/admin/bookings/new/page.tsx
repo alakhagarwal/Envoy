@@ -253,20 +253,6 @@ export default function AdminDirectBookingPage() {
       });
       toast.success(`Member registered: ${response.ticketReference}`);
 
-      // ONLINE action → backend returned a Razorpay Payment Link. Open WhatsApp
-      // with the link so the admin can share it with the member in one tap.
-      if (action === "ONLINE" && response.paymentLinkUrl && isIndian && memberContact.length === 10) {
-        const msg =
-          `Hello! You have been registered for *${selectedEvent.title}*.%0A%0A` +
-          `📅 ${selectedEvent.eventDate} · ${selectedEvent.startTime}%0A` +
-          `📍 ${selectedEvent.venue}%0A%0A` +
-          `🎫 Tickets: ${form.memberCount} member + ${form.guestCount} guest%0A` +
-          `💰 Total: ₹${Number(response.totalAmount ?? orderTotal).toLocaleString("en-IN")}%0A%0A` +
-          `Please complete your payment by clicking the link below:%0A` +
-          encodeURIComponent(response.paymentLinkUrl);
-        window.open(`https://wa.me/91${memberContact}?text=${msg}`, "_blank");
-      }
-
       const params = new URLSearchParams({
         ticketReference: response.ticketReference || "",
         quantity: String(response.quantity || quantity),
@@ -384,7 +370,7 @@ export default function AdminDirectBookingPage() {
             <label className="label">
               {isIndian ? "Member Mobile Number" : "Member Email"}
               <span className="text-navy/40">
-                {isIndian ? " (payment link is sent here via WhatsApp)" : " (payment link is sent here)"}
+                {isIndian ? " (Razorpay sends the payment link here via SMS)" : " (Razorpay sends the payment link here)"}
               </span>
             </label>
             {isIndian ? (
@@ -492,7 +478,7 @@ export default function AdminDirectBookingPage() {
                   <span className="flex items-center gap-2 text-sm font-semibold text-navy">
                     <CreditCard className="h-4 w-4" /> Online
                   </span>
-                  <span className="text-xs text-navy/60">Razorpay link sent to the member via WhatsApp; seat held now</span>
+                    <span className="text-xs text-navy/60">Razorpay Payment Link created for the member; seat held now</span>
                 </button>
                 {role === "ADMIN" && (
                   <button
@@ -509,7 +495,7 @@ export default function AdminDirectBookingPage() {
               </div>
               {action === "ONLINE" && (
                 <p className="mt-2 text-xs text-navy/50">
-                  A Razorpay Payment Link will be created and WhatsApp will open with the link ready to send to {isIndian ? `+91 ${memberContact || "…"}` : memberContact.trim() || "…"}.
+                  A Razorpay Payment Link will be created for {isIndian ? `+91 ${memberContact || "…"}` : memberContact.trim() || "…"} — the seat is held as LINK_PENDING until payment is confirmed.
                 </p>
               )}
             </div>

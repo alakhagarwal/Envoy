@@ -50,18 +50,10 @@ function AdminBookingSuccessContent() {
     bookedBy: params.get("bookedBy") || "",
     bookedAt: params.get("bookedAt") || "",
     memberContact: params.get("memberContact") || "",
-    paymentLinkUrl: params.get("paymentLinkUrl") || "",
   };
 
-  const isFree = booking.paymentStatus === "FREE" || booking.paymentStatus === "COMPLIMENTARY";
-
   const whatsappMessage = useMemo(() => {
-    const base = `🎟️ *${booking.eventTitle}* Ticket%0A%0A📅 ${formatEventDate(booking.eventDate)} · ${formatTime(booking.eventStartTime)}%0A📍 ${booking.eventVenue}%0A%0A🎫 *Ref:* ${booking.ticketReference}%0A👤 Member: ${booking.memberId}%0A🎟️ Qty: ${booking.quantity}%0A💰 Amount: ${formatAmount(booking.totalAmount)}%0A%0A`;
-    // ONLINE bookings include the Razorpay Payment Link so the member can pay right away.
-    const paymentLine = booking.paymentLinkUrl
-      ? `%0A💳 *Pay online:* ${encodeURIComponent(booking.paymentLinkUrl)}%0A`
-      : `%0APresent this ticket reference at the entry gate.`;
-    return base + paymentLine;
+    return `🎟️ *${booking.eventTitle}* Ticket%0A%0A📅 ${formatEventDate(booking.eventDate)} · ${formatTime(booking.eventStartTime)}%0A📍 ${booking.eventVenue}%0A%0A🎫 *Ref:* ${booking.ticketReference}%0A👤 Member: ${booking.memberId}%0A🎟️ Qty: ${booking.quantity}%0A💰 Amount: ${formatAmount(booking.totalAmount)}%0A%0APresent this ticket reference at the entry gate.`;
   }, [booking]);
 
   const ticketRef = booking.ticketReference;
@@ -181,11 +173,8 @@ function AdminBookingSuccessContent() {
               rel="noopener noreferrer"
               className="btn-outline w-full flex items-center justify-center gap-2 py-3 border-green-600 text-green-700 hover:bg-green-50"
             >
-              <Smartphone className="h-4 w-4" /> {booking.paymentLinkUrl ? "Send Payment Link via WhatsApp" : "Send Ticket via WhatsApp"}
+              <Smartphone className="h-4 w-4" /> Send Ticket via WhatsApp
             </a>
-            {booking.paymentLinkUrl && (
-              <p className="mt-2 text-xs text-navy/50 break-all">Payment link: {booking.paymentLinkUrl}</p>
-            )}
           </div>
         )}
 
