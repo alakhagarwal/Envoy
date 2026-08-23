@@ -5,10 +5,12 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { useRequireMemberAuth } from "@/lib/useRequireAuth";
 
 export default function BookEventPage() {
   const { link } = useParams<{ link: string }>();
   const router = useRouter();
+  const memberSession = useRequireMemberAuth();
 
   const [ev, setEv] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -60,8 +62,7 @@ export default function BookEventPage() {
     setBusy(true);
     setErr(null);
     try {
-      const raw = localStorage.getItem("memberSession");
-      if (!raw) {
+      if (!memberSession) {
         router.push("/login");
         return;
       }
@@ -79,9 +80,8 @@ export default function BookEventPage() {
         setGuestCount(newGuest);
         return;
       }
-      const sess = JSON.parse(raw);
       const res: any = await api.initiateBooking({
-        sessionToken: sess.sessionToken,
+        sessionToken: memberSession.sessionToken,
         eventId: ev.id,
         memberQuantity: memberCount,
         guestQuantity: guestCount,
@@ -91,7 +91,7 @@ export default function BookEventPage() {
         "bookingCtx",
         JSON.stringify({
           ...res,
-          sessionToken: sess.sessionToken,
+          sessionToken: memberSession.sessionToken,
           eventId: ev.id,
           quantity,
           pay: "ONLINE",
@@ -120,7 +120,7 @@ export default function BookEventPage() {
     return (
       <div className="mx-auto max-w-lg px-4 py-12 text-navy/60">Loading…</div>
     );
-  if (!ev)
+  if (!ev || !memberSession)
     return (
       <div className="mx-auto max-w-lg px-4 py-12 text-navy/60">Loading…</div>
     );

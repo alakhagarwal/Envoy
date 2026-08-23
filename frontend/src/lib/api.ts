@@ -29,6 +29,24 @@ function getToken(): string | null {
   return localStorage.getItem("accessToken");
 }
 
+/**
+ * On an auth rejection the stored session is dead (e.g. expired JWT) —
+ * clear it and send the user to login. Shared by apiFetch and the
+ * raw-fetch upload helpers so no endpoint silently swallows a 401/403.
+ */
+function rejectAuth(res: Response, opts?: Options): void {
+  if (res.status !== 401 && res.status !== 403) return;
+  if (typeof window === "undefined" || opts?.auth === false) return;
+  clearSession();
+  if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
+}
+
+function sessionExpiredError(): Error {
+  const err: any = new Error("Session expired. Please log in again.");
+  err.status = 401;
+  return err;
+}
+
 export async function apiFetch<T = any>(path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(opts.headers as Record<string, string> | undefined),
@@ -42,12 +60,7 @@ export async function apiFetch<T = any>(path: string, opts: Options = {}): Promi
     if (t) headers["Authorization"] = `Bearer ${t}`;
   }
   const res = await fetch(`${API_BASE}${path}`, { ...opts, headers, cache: "no-store" });
-  if (res.status === 401 || res.status === 403) {
-    if (typeof window !== "undefined" && opts.auth !== false) {
-      clearSession();
-      if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
-    }
-  }
+  rejectAuth(res, opts);
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) {
@@ -102,7 +115,9 @@ export const api = {
       body: fd,
       headers: t ? { Authorization: `Bearer ${t}` } : undefined,
     });
+    rejectAuth(res);
     if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw sessionExpiredError();
       const text = await res.text();
       const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
       const msg = (data && typeof data === "object" && (data.message || data.error)) || "Banner upload failed";
@@ -122,7 +137,9 @@ export const api = {
       body: fd,
       headers: t ? { Authorization: `Bearer ${t}` } : undefined,
     });
+    rejectAuth(res);
     if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw sessionExpiredError();
       const text = await res.text();
       const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
       const msg = (data && typeof data === "object" && (data.message || data.error)) || "Photo upload failed";

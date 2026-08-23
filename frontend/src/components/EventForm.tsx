@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type EventMedia } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import { Upload, Play, X, ChevronUp, ChevronDown } from "lucide-react";
+import { Upload, Play, X, ChevronLeft, ChevronRight } from "lucide-react";
 
 export const EVENT_CATEGORIES = ["MUSIC", "DANCE", "CULTURAL", "EDUCATIONAL", "SOCIAL", "SPORTS", "OTHER"] as const;
 
@@ -111,6 +111,22 @@ export default function EventForm({
     }
   };
 
+  const ensureDraft = async (): Promise<string | null> => {
+    if (currentId) return currentId;
+    const r: any = await api.createEvent(buildPayload());
+    if (r?.id) {
+      setCurrentId(r.id);
+      if (r.bannerUrl) setBannerUrl(r.bannerUrl);
+      if (pendingBanner) {
+        await doBannerUpload(r.id, pendingBanner);
+        setPendingBanner(null);
+      }
+      toast.success("Draft created.");
+      return r.id;
+    }
+    return null;
+  };
+
   const createDraft = () => doAction(async () => {
     const r: any = await api.createEvent(buildPayload());
     if (r?.id) {
@@ -178,10 +194,12 @@ export default function EventForm({
   };
 
   const handlePhotoUpload = async () => {
-    if (!currentId || !pendingPhoto) return;
+    if (!pendingPhoto) return;
     setBusy("Photo upload");
     try {
-      const r = await api.uploadEventPhoto(currentId, pendingPhoto.file, stagedCaption, media.length);
+      const id = await ensureDraft();
+      if (!id) { toast.error("Could not create draft."); return; }
+      const r = await api.uploadEventPhoto(id, pendingPhoto.file, stagedCaption, media.length);
       setMedia(r.media ?? []);
       setStagedCaption("");
       URL.revokeObjectURL(pendingPhoto.previewUrl);
@@ -201,7 +219,10 @@ export default function EventForm({
   };
 
   const handleVideoPreview = () => {
-    const url = stagedVideoUrl.trim();
+    let url = stagedVideoUrl.trim();
+    // Accept a whole <iframe src="..."> snippet pasted by mistake — use its src.
+    const srcMatch = url.match(/src=["']([^"']+)["']/i);
+    if (srcMatch) url = srcMatch[1].trim();
     if (!url) return;
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       toast.error("Video URL must start with http:// or https://");
@@ -211,11 +232,13 @@ export default function EventForm({
   };
 
   const handleVideoAdd = async () => {
-    if (!currentId || !stagedVideoUrl.trim()) return;
+    if (!stagedVideoUrl.trim()) return;
     const url = stagedVideoUrl.trim();
     setBusy("Add video");
     try {
-      const r = await api.addEventVideo(currentId, url, stagedCaption, media.length);
+      const id = await ensureDraft();
+      if (!id) { toast.error("Could not create draft."); return; }
+      const r = await api.addEventVideo(id, url, stagedCaption, media.length);
       setMedia(r.media ?? []);
       setStagedCaption("");
       setStagedVideoUrl("");
@@ -379,10 +402,7 @@ export default function EventForm({
           </Section>
 
           <Section title="Media gallery">
-            {!currentId ? (
-              <p className="text-sm text-navy/50">Save the event before adding media.</p>
-            ) : (
-              <div className="space-y-5">
+            <div className="space-y-5">
                 {/* Photo staging */}
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider text-navy/50 mb-2">Upload photo</div>
@@ -463,8 +483,28 @@ export default function EventForm({
                     <div className="text-xs font-semibold uppercase tracking-wider text-navy/50 mb-2">Gallery ({media.length} items)</div>
                     <div className="flex flex-wrap gap-3">
                       {media.map((item, idx) => (
-                        <div key={item.id} className="relative group w-28">
-                          <div className="relative w-28 h-20 rounded overflow-hidden border border-navy/10">
+                        <div key={item.id} className="group w-28">
+                          <div className="mb-1 flex h-5 items-center justify-between">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              aria-label={`Move ${item.mediaType.toLowerCase()} left`}
+                              className="p-0.5 text-navy/50 hover:text-navy disabled:opacity-30"
+                              onClick={() => handleReorderMedia(idx, idx - 1)}
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === media.length - 1}
+                              aria-label={`Move ${item.mediaType.toLowerCase()} right`}
+                              className="p-0.5 text-navy/50 hover:text-navy disabled:opacity-30"
+                              onClick={() => handleReorderMedia(idx, idx + 1)}
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <div className="relative h-20 w-28 overflow-hidden rounded border border-navy/10">
                             {item.mediaType === "PHOTO" ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={item.url} alt={item.caption || ""} className="w-full h-full object-cover" />
@@ -477,44 +517,24 @@ export default function EventForm({
                                 </div>
                               </>
                             )}
-                          </div>
-                          {item.caption && (
-                            <p className="mt-0.5 text-[10px] text-navy/60 truncate">{item.caption}</p>
-                          )}
-                          <div className="flex items-center justify-between mt-0.5">
-                            <div className="flex gap-0.5">
-                              <button
-                                type="button"
-                                disabled={idx === 0}
-                                className="p-0.5 text-navy/40 hover:text-navy disabled:opacity-30"
-                                onClick={() => handleReorderMedia(idx, idx - 1)}
-                              >
-                                <ChevronUp className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={idx === media.length - 1}
-                                className="p-0.5 text-navy/40 hover:text-navy disabled:opacity-30"
-                                onClick={() => handleReorderMedia(idx, idx + 1)}
-                              >
-                                <ChevronDown className="h-3 w-3" />
-                              </button>
-                            </div>
                             <button
                               type="button"
-                              className="p-0.5 text-red-500 hover:text-red-700"
+                              aria-label={`Delete ${item.mediaType.toLowerCase()}`}
+                              className="absolute left-1 top-1 rounded-full bg-white/90 p-0.5 text-red-500 shadow-sm hover:bg-white hover:text-red-700"
                               onClick={() => handleDeleteMedia(item.id)}
                             >
                               <X className="h-3 w-3" />
                             </button>
                           </div>
+                          {item.caption && (
+                            <p className="mt-1 truncate text-[10px] text-navy/60" title={item.caption}>{item.caption}</p>
+                          )}
                         </div>
                       ))}
                     </div>
                   </div>
                 )}
               </div>
-            )}
           </Section>
         </div>
       </div>

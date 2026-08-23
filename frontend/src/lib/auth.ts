@@ -21,6 +21,23 @@ function isValidSession(value: any): value is NonNullable<Session> {
   );
 }
 
+/**
+ * JWTs expire server-side (1h for admin/staff) but localStorage keeps the
+ * string forever. Decode the payload's `exp` so a dead token is treated as
+ * logged out instead of failing every request with 401.
+ */
+function isTokenExpired(token: string): boolean {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return false;
+    const payload = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    if (typeof payload.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now() - 30_000; // 30s clock-skew buffer
+  } catch {
+    return false;
+  }
+}
+
 function isValidMemberSession(value: any): value is NonNullable<MemberSession> {
   return !!value && typeof value === "object" && typeof value.sessionToken === "string" && value.sessionToken.length > 0;
 }
@@ -34,17 +51,25 @@ export function saveSession(token: string, s: NonNullable<Session>) {
 export function getSession(): Session {
   if (typeof window === "undefined") return null;
   try {
-    if (!localStorage.getItem("accessToken")) {
-      // Token was deleted/expired — never leave an orphaned session behind.
-      localStorage.removeItem("session");
+    const token = localStorage.getItem("accessToken");
+    const raw = localStorage.getItem("session");
+    if (!token || isTokenExpired(token)) {
+      // Token missing or expired — never leave an orphaned session behind.
+      if (token || raw) {
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("session");
+        // Tell subscribed components (Navbar, pages) so the UI doesn't show a
+        // half-logged-in mix of stale admin state and fresh guest state.
+        notifyAuthChange();
+      }
       return null;
     }
-    const raw = localStorage.getItem("session");
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!isValidSession(parsed)) {
       localStorage.removeItem("session");
       localStorage.removeItem("accessToken");
+      notifyAuthChange();
       return null;
     }
     return parsed;
@@ -69,6 +94,7 @@ export function getMemberSession(): MemberSession {
     if (!isValidMemberSession(parsed)) {
       localStorage.removeItem("memberSession");
       localStorage.removeItem("bookingCtx");
+      notifyAuthChange();
       return null;
     }
     return parsed;

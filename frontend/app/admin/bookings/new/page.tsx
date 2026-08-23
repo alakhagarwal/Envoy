@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Search, ChevronDown, Wallet, Gift } from "lucide-react";
+import { Minus, Plus, Search, ChevronDown, Wallet, Gift, MessageCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import { toast } from "@/lib/toast";
@@ -190,6 +190,23 @@ export default function AdminDirectBookingPage() {
   const orderTotal = paidMemberTickets * memberPrice + paidGuestTickets * guestPrice;
   const isFreeEvent = orderTotal <= 0;
 
+  const canSendPaymentLink = selectedEvent && !isFreeEvent && mobileNumber.length === 10 && form.memberId.trim().toUpperCase().startsWith("RIC");
+
+  const handleSendPaymentLink = () => {
+    if (!canSendPaymentLink || !selectedEvent) return;
+    const eventLink = (selectedEvent as any).uniqueEventLink || "";
+    const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+    const bookingUrl = eventLink ? `${baseUrl}/events/${eventLink}/book` : baseUrl;
+    const msg = `Hello! You have been registered for *${selectedEvent.title}*.%0A%0A` +
+      `📅 ${selectedEvent.eventDate} · ${selectedEvent.startTime}%0A` +
+      `📍 ${selectedEvent.venue}%0A%0A` +
+      `🎫 Tickets: ${form.memberCount} member + ${form.guestCount} guest%0A` +
+      `💰 Total: ₹${orderTotal.toLocaleString("en-IN")}%0A%0A` +
+      `Please complete your payment by clicking the link below:%0A` +
+      `${bookingUrl}`;
+    window.open(`https://wa.me/${mobileNumber}?text=${msg}`, "_blank");
+  };
+
   const updateQuantity = (tier: "member" | "guest", delta: number) => {
     setForm((current) => {
       if (tier === "member") {
@@ -360,6 +377,17 @@ export default function AdminDirectBookingPage() {
               <p className="mt-1 text-xs text-red-600">Enter exactly 10 digits</p>
             )}
           </div>
+
+          {canSendPaymentLink && (
+            <button
+              type="button"
+              onClick={handleSendPaymentLink}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-green-600 text-green-700 hover:bg-green-50 transition-colors font-medium"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Send Payment Link via WhatsApp
+            </button>
+          )}
 
           {/* Member Type */}
           <div>

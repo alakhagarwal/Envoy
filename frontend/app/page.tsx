@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { getSession, isLoggedIn, clearSession, clearMemberSession } from "@/lib/auth";
+import { getSession, isLoggedIn, clearSession, clearMemberSession, onAuthChange } from "@/lib/auth";
 import EventSlider from "@/components/EventSlider";
 import type { EventSummary } from "@/components/EventCard";
 
@@ -16,21 +16,26 @@ export default function Landing() {
   const [isStaffOrAdmin, setIsStaffOrAdmin] = useState(false);
 
   useEffect(() => {
-    setLoggedIn(isLoggedIn());
-    const session = getSession();
-    const staffOrAdmin = !!session && (session.role === "ADMIN" || session.role === "STAFF");
-    setIsStaffOrAdmin(staffOrAdmin);
-    if (staffOrAdmin) {
-      api.adminEvents()
-        .then((e) => setStaffEvents(e || []))
-        .catch(() => setStaffEvents([]))
-        .finally(() => setLoading(false));
-    } else {
-      api.publicEvents()
-        .then((e) => setEvents(e || []))
-        .catch(() => setEvents([]))
-        .finally(() => setLoading(false));
-    }
+    const sync = () => {
+      setLoggedIn(isLoggedIn());
+      const session = getSession();
+      const staffOrAdmin = !!session && (session.role === "ADMIN" || session.role === "STAFF");
+      setIsStaffOrAdmin(staffOrAdmin);
+      if (staffOrAdmin) {
+        api.adminEvents()
+          .then((e) => setStaffEvents(e || []))
+          .catch(() => setStaffEvents([]))
+          .finally(() => setLoading(false));
+      } else {
+        api.publicEvents()
+          .then((e) => setEvents(e || []))
+          .catch(() => setEvents([]))
+          .finally(() => setLoading(false));
+      }
+    };
+    sync();
+    // Re-sync when auth state changes anywhere (login, logout, expired token).
+    return onAuthChange(sync);
   }, []);
 
   const logout = () => {

@@ -82,6 +82,14 @@ export default function Navbar() {
   useEffect(() => { setSession(getSession()); setMemberSession(getMemberSession()); }, [pathname]);
   // React to auth changes (login/logout/token deletion, incl. from other tabs)
   useEffect(() => onAuthChange(() => { setSession(getSession()); setMemberSession(getMemberSession()); }), []);
+  // Periodic sweep so an expired token flips the UI to guest even when idle.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setSession(getSession());
+      setMemberSession(getMemberSession());
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
   // Close drawer on route change
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
   // Lock body scroll when drawer is open
@@ -114,11 +122,11 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 bg-navy text-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 md:px-6 md:py-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 md:px-6 md:py-3">
           {/* Left: hamburger (mobile) + logo */}
           <div className="flex items-center gap-3">
             <button
-              className={`hamburger-btn md:hidden ${drawerOpen ? "hamburger-btn--open" : ""}`}
+              className={`hamburger-btn ${session?.role === "ADMIN" ? "" : "md:hidden"} ${drawerOpen ? "hamburger-btn--open" : ""}`}
               onClick={() => setDrawerOpen(!drawerOpen)}
               aria-label="Toggle menu"
             >
@@ -127,8 +135,8 @@ export default function Navbar() {
               <span className="hamburger-line" />
             </button>
             <Link href="/" className="flex items-center gap-2">
-              <span className="grid h-8 w-8 place-items-center rounded-md bg-gold text-navy font-bold">E</span>
-              <span className="font-display text-xl">EventHora</span>
+              <span className="grid h-7 w-7 place-items-center rounded-md bg-gold text-navy font-bold text-sm">E</span>
+              <span className="font-display text-lg">EventHora</span>
             </Link>
           </div>
 
@@ -136,6 +144,22 @@ export default function Navbar() {
           <nav className="hidden md:flex items-center gap-8">
             {!is_staff_or_admin && <Link href="/" className={linkCls("/")}>Home</Link>}
             {!is_staff_or_admin && <Link href="/events" className={linkCls("/events")}>Events</Link>}
+            {session?.role === "ADMIN" && (
+              <>
+                <Link href="/admin/dashboard" className={`flex items-center gap-2 text-sm font-medium transition-colors ${pathname.startsWith("/admin/dashboard") ? "text-gold" : "text-white/80 hover:text-white"}`}>
+                  <span className="h-[18px] w-[18px] flex items-center justify-center">{icons.dashboard}</span>
+                  Dashboard
+                </Link>
+                <Link href="/admin/my-events" className={`flex items-center gap-2 text-sm font-medium transition-colors ${pathname.startsWith("/admin/my-events") ? "text-gold" : "text-white/80 hover:text-white"}`}>
+                  <span className="h-[18px] w-[18px] flex items-center justify-center">{icons.myEvents}</span>
+                  My Events
+                </Link>
+                <Link href="/admin/bookings/new" className={`flex items-center gap-2 text-sm font-medium transition-colors ${pathname.startsWith("/admin/bookings/new") ? "text-gold" : "text-white/80 hover:text-white"}`}>
+                  <span className="h-[18px] w-[18px] flex items-center justify-center">{icons.registerMember}</span>
+                  Register Member
+                </Link>
+              </>
+            )}
             {!session && memberSession && (
               <Link href="/member/bookings" className={linkCls("/member/bookings")}>My Bookings</Link>
             )}
@@ -166,10 +190,10 @@ export default function Navbar() {
       {drawerOpen && (
         <>
           {/* Overlay */}
-          <div className="drawer-overlay md:hidden" onClick={() => setDrawerOpen(false)} />
+          <div className="drawer-overlay" onClick={() => setDrawerOpen(false)} />
 
           {/* Drawer panel */}
-          <div className="drawer-panel md:hidden">
+          <div className="drawer-panel">
             {/* Drawer header */}
             <div className="drawer-header">
               <div className="drawer-avatar">{is_logged_in ? initials : "?"}</div>

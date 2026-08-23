@@ -606,8 +606,8 @@ body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
     backdrop-filter: blur(12px);
     padding: 1.5rem 0;
     position: sticky;
-    top: 64px;
-    height: calc(100vh - 64px);
+    top: 52px;
+    height: calc(100vh - 52px);
     overflow-y: auto;
   }
 }
@@ -623,7 +623,7 @@ body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.625rem 0.875rem;
+  padding: 0.5rem 0.875rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;

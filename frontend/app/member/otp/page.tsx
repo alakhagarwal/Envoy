@@ -4,15 +4,18 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, RegistrationResponse } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { useRequireMemberAuth } from "@/lib/useRequireAuth";
 
 export default function OtpPage() {
   const router = useRouter();
+  const memberSession = useRequireMemberAuth();
   const [ctx, setCtx] = useState<any>(null);
   const [remaining, setRemaining] = useState<number>(300);
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!memberSession) return;
     const raw = localStorage.getItem("bookingCtx");
     if (raw) {
       const c = JSON.parse(raw);
@@ -21,7 +24,7 @@ export default function OtpPage() {
       const total = c.expiresInSeconds || 300;
       setRemaining(Math.max(0, total - elapsed));
     }
-  }, []);
+  }, [memberSession]);
 
   useEffect(() => {
     if (remaining <= 0) return;
@@ -117,7 +120,10 @@ export default function OtpPage() {
 
   return (
     <div className="mx-auto max-w-md px-6 py-16">
-      <div className="card p-8 text-center">
+      {!memberSession || !ctx ? (
+        <div className="card p-8 text-center text-navy/60">Loading…</div>
+      ) : (
+        <div className="card p-8 text-center">
         <div className="eyebrow">Verification</div>
         <h1 className="font-display text-3xl text-navy mt-2">Enter OTP</h1>
         <p className="mt-3 text-navy/70 text-sm">
@@ -147,7 +153,8 @@ export default function OtpPage() {
         </button>
 
         <Link href="/events" className="btn-ghost mt-4 inline-flex">← Back to events</Link>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
