@@ -49,14 +49,19 @@ function AdminBookingSuccessContent() {
     eventVenue: params.get("eventVenue") || "",
     bookedBy: params.get("bookedBy") || "",
     bookedAt: params.get("bookedAt") || "",
-    mobileNumber: params.get("mobileNumber") || "",
+    memberContact: params.get("memberContact") || "",
+    paymentLinkUrl: params.get("paymentLinkUrl") || "",
   };
 
   const isFree = booking.paymentStatus === "FREE" || booking.paymentStatus === "COMPLIMENTARY";
 
   const whatsappMessage = useMemo(() => {
-    const msg = `🎟️ *${booking.eventTitle}* Ticket%0A%0A📅 ${formatEventDate(booking.eventDate)} · ${formatTime(booking.eventStartTime)}%0A📍 ${booking.eventVenue}%0A%0A🎫 *Ref:* ${booking.ticketReference}%0A👤 Member: ${booking.memberId}%0A🎟️ Qty: ${booking.quantity}%0A💰 Amount: ${formatAmount(booking.totalAmount)}%0A%0APresent this ticket reference at the entry gate.`;
-    return msg;
+    const base = `🎟️ *${booking.eventTitle}* Ticket%0A%0A📅 ${formatEventDate(booking.eventDate)} · ${formatTime(booking.eventStartTime)}%0A📍 ${booking.eventVenue}%0A%0A🎫 *Ref:* ${booking.ticketReference}%0A👤 Member: ${booking.memberId}%0A🎟️ Qty: ${booking.quantity}%0A💰 Amount: ${formatAmount(booking.totalAmount)}%0A%0A`;
+    // ONLINE bookings include the Razorpay Payment Link so the member can pay right away.
+    const paymentLine = booking.paymentLinkUrl
+      ? `%0A💳 *Pay online:* ${encodeURIComponent(booking.paymentLinkUrl)}%0A`
+      : `%0APresent this ticket reference at the entry gate.`;
+    return base + paymentLine;
   }, [booking]);
 
   const ticketRef = booking.ticketReference;
@@ -163,21 +168,24 @@ function AdminBookingSuccessContent() {
           <div><span className="label">Status</span><p className="text-navy">{booking.paymentStatus.replace("_", " ")}</p></div>
           <div><span className="label">Booked By</span><p className="text-navy">{booking.bookedBy}</p></div>
           <div><span className="label">Booked At</span><p className="text-navy">{booking.bookedAt ? new Date(booking.bookedAt).toLocaleString() : "-"}</p></div>
-          {booking.mobileNumber && (
-            <div><span className="label">Mobile (Ticket Delivery)</span><p className="text-navy">{booking.mobileNumber}</p></div>
+          {booking.memberContact && (
+            <div><span className="label">{/^[6-9]\d{9}$/.test(booking.memberContact) ? "Mobile (Payment/Ticket)" : "Email (Payment/Ticket)"}</span><p className="text-navy">{booking.memberContact}</p></div>
           )}
         </div>
 
-        {booking.mobileNumber && (
+        {booking.memberContact && /^[6-9]\d{9}$/.test(booking.memberContact) && (
           <div className="border-t border-navy/10 pt-4">
             <a
-              href={`https://wa.me/${booking.mobileNumber.replace(/^\+/, "").replace(/[^0-9]/g, "")}?text=${whatsappMessage}`}
+              href={`https://wa.me/91${booking.memberContact.replace(/[^0-9]/g, "")}?text=${whatsappMessage}`}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-outline w-full flex items-center justify-center gap-2 py-3 border-green-600 text-green-700 hover:bg-green-50"
             >
-              <Smartphone className="h-4 w-4" /> Send Ticket via WhatsApp
+              <Smartphone className="h-4 w-4" /> {booking.paymentLinkUrl ? "Send Payment Link via WhatsApp" : "Send Ticket via WhatsApp"}
             </a>
+            {booking.paymentLinkUrl && (
+              <p className="mt-2 text-xs text-navy/50 break-all">Payment link: {booking.paymentLinkUrl}</p>
+            )}
           </div>
         )}
 

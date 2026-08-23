@@ -55,9 +55,7 @@ export default function EventDetails() {
     );
 
   const status = displayStatus(ev);
-  const seatsRemaining = Number(ev.availableCount ?? 0);
-  const totalCapacity = Number(ev.totalCapacity ?? 0);
-  const bookingDisabled = !ev.registrationOpen || status === "COMPLETED" || ev.isSoldOut || seatsRemaining <= 0;
+  const bookingDisabled = !ev.registrationOpen || status === "COMPLETED" || ev.isSoldOut;
   const bookLabel =
     status === "COMPLETED"
       ? "Event Completed"

@@ -170,7 +170,6 @@ export const api = {
     eventId: string;
     memberQuantity: number;
     guestQuantity: number;
-    paymentPreference: "ONLINE" | "AT_GATE";
   }) => apiFetch("/api/registration/initiate", { method: "POST", json: body, auth: false }),
 
   verifyOtp: (body: { sessionToken: string; otp: string }) =>
@@ -201,10 +200,11 @@ export const api = {
   adminRegisterMember: (body: {
     memberId: string;
     memberType: "INDIAN" | "OVERSEAS";
+    memberContact: string;
     eventId: string;
     memberQuantity: number;
     guestQuantity: number;
-    action: "PAY_AT_GATE" | "COMPLIMENTARY";
+    action: "PAY_AT_GATE" | "COMPLIMENTARY" | "ONLINE";
   }) => apiFetch("/api/admin/bookings/register", { method: "POST", json: body }),
 
   recordGatePayment: (body: { ticketReference: string; action: "PAID" | "COMPLIMENTARY" }) =>

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -17,34 +17,13 @@ export default function BookEventPage() {
   const [memberCount, setMemberCount] = useState(1);
   const [guestCount, setGuestCount] = useState(0);
   const [busy, setBusy] = useState(false);
-  const memberCountRef = useRef(1);
-  const guestCountRef = useRef(0);
-
-  useEffect(() => {
-    memberCountRef.current = memberCount;
-  }, [memberCount]);
-
-  useEffect(() => {
-    guestCountRef.current = guestCount;
-  }, [guestCount]);
 
   useEffect(() => {
     let cancelled = false;
     const load = () =>
       api.publicEvent(link)
         .then((nextEvent) => {
-          if (cancelled) return;
-          setEv((current: any) => {
-            const nextAvailable = Number(nextEvent?.availableCount ?? 0);
-            if (current && current.availableCount !== undefined && nextAvailable < memberCountRef.current + guestCountRef.current) {
-              toast.error("Seats are running low. Your quantity has been capped.");
-              const newMember = Math.min(memberCountRef.current, nextAvailable);
-              const newGuest = Math.max(0, Math.min(guestCountRef.current, nextAvailable - newMember));
-              setMemberCount(Math.max(1, newMember));
-              setGuestCount(newGuest);
-            }
-            return nextEvent;
-          });
+          if (!cancelled) setEv(nextEvent);
         })
         .catch((error) => {
           if (!cancelled) toast.error(error.message || "Failed to load event.");
@@ -66,26 +45,16 @@ export default function BookEventPage() {
         router.push("/login");
         return;
       }
-      const quantity = memberCount + guestCount;
-      const availableCount = Number(ev?.availableCount ?? 0);
-      if (ev?.isSoldOut || availableCount <= 0) {
+      if (ev?.isSoldOut) {
         toast.error("This event is sold out.");
         return;
       }
-      if (availableCount < quantity) {
-        toast.error("Not enough seats remain for the selected quantity.");
-        const newMember = Math.min(memberCount, availableCount);
-        const newGuest = Math.max(0, Math.min(guestCount, availableCount - newMember));
-        setMemberCount(Math.max(1, newMember));
-        setGuestCount(newGuest);
-        return;
-      }
+      const quantity = memberCount + guestCount;
       const res: any = await api.initiateBooking({
         sessionToken: memberSession.sessionToken,
         eventId: ev.id,
         memberQuantity: memberCount,
         guestQuantity: guestCount,
-        paymentPreference: "ONLINE",
       });
       localStorage.setItem(
         "bookingCtx",
@@ -137,8 +106,7 @@ export default function BookEventPage() {
   const paidGuestTickets = Math.max(0, guestCount - freeGuestTickets);
   const total = paidMemberTickets * memberPrice + paidGuestTickets * guestPrice;
   const quantity = memberCount + guestCount;
-  const availableCount = Number(ev.availableCount ?? 0);
-  const isSoldOut = ev.isSoldOut || availableCount <= 0;
+  const isSoldOut = !!ev.isSoldOut;
 
   if (isSoldOut) {
     return (
@@ -270,7 +238,7 @@ export default function BookEventPage() {
 
           <button
             onClick={proceed}
-            disabled={busy || !ev.registrationOpen || availableCount < quantity}
+            disabled={busy || !ev.registrationOpen}
             className="btn-primary w-full mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {busy ? "Please wait…" : "Proceed to Verification"}

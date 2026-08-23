@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Search, ChevronDown, Wallet, Gift, MessageCircle } from "lucide-react";
+import { Minus, Plus, Search, ChevronDown, Wallet, Gift, CreditCard } from "lucide-react";
 import { api } from "@/lib/api";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import { toast } from "@/lib/toast";
@@ -53,8 +53,8 @@ export default function AdminDirectBookingPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [action, setAction] = useState<"PAY_AT_GATE" | "COMPLIMENTARY">("PAY_AT_GATE");
-  const [mobileNumber, setMobileNumber] = useState("");
+  const [action, setAction] = useState<"PAY_AT_GATE" | "COMPLIMENTARY" | "ONLINE">("PAY_AT_GATE");
+  const [memberContact, setMemberContact] = useState("");
   const [form, setForm] = useState<{
     eventId: string;
     memberId: string;
@@ -143,6 +143,16 @@ export default function AdminDirectBookingPage() {
     }
   }, [role, action]);
 
+  // Reset contact when the member type changes (phone vs email format).
+  useEffect(() => {
+    setMemberContact("");
+  }, [form.memberType]);
+
+  const isIndian = form.memberType === "INDIAN";
+  const contactValid = isIndian
+    ? /^[6-9]\d{9}$/.test(memberContact)
+    : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberContact.trim());
+
   const filteredEvents = useMemo(() => {
     if (!searchQuery.trim()) return events;
     const q = searchQuery.toLowerCase();
@@ -190,22 +200,7 @@ export default function AdminDirectBookingPage() {
   const orderTotal = paidMemberTickets * memberPrice + paidGuestTickets * guestPrice;
   const isFreeEvent = orderTotal <= 0;
 
-  const canSendPaymentLink = selectedEvent && !isFreeEvent && mobileNumber.length === 10 && form.memberId.trim().toUpperCase().startsWith("RIC");
-
-  const handleSendPaymentLink = () => {
-    if (!canSendPaymentLink || !selectedEvent) return;
-    const eventLink = (selectedEvent as any).uniqueEventLink || "";
-    const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-    const bookingUrl = eventLink ? `${baseUrl}/events/${eventLink}/book` : baseUrl;
-    const msg = `Hello! You have been registered for *${selectedEvent.title}*.%0A%0A` +
-      `📅 ${selectedEvent.eventDate} · ${selectedEvent.startTime}%0A` +
-      `📍 ${selectedEvent.venue}%0A%0A` +
-      `🎫 Tickets: ${form.memberCount} member + ${form.guestCount} guest%0A` +
-      `💰 Total: ₹${orderTotal.toLocaleString("en-IN")}%0A%0A` +
-      `Please complete your payment by clicking the link below:%0A` +
-      `${bookingUrl}`;
-    window.open(`https://wa.me/${mobileNumber}?text=${msg}`, "_blank");
-  };
+  const canSubmit = selectedEvent && contactValid && form.memberId.trim().toUpperCase().startsWith("RIC");
 
   const updateQuantity = (tier: "member" | "guest", delta: number) => {
     setForm((current) => {
@@ -232,6 +227,12 @@ export default function AdminDirectBookingPage() {
       toast.error("Member ID must start with RIC.");
       return;
     }
+    if (!contactValid) {
+      toast.error(isIndian
+        ? "Enter a valid 10-digit mobile number for the member."
+        : "Enter a valid email address for the member.");
+      return;
+    }
     if (Number(selectedEvent.availableCount || 0) <= 0 || selectedEvent.isSoldOut) {
       toast.error("This event is sold out. Please select another event.");
       return;
@@ -244,12 +245,28 @@ export default function AdminDirectBookingPage() {
       const response = await api.adminRegisterMember({
         memberId: trimmedMemberId,
         memberType: form.memberType,
+        memberContact: isIndian ? memberContact : memberContact.trim(),
         eventId: selectedEvent.id,
         memberQuantity: form.memberCount,
         guestQuantity: form.guestCount,
         action,
       });
       toast.success(`Member registered: ${response.ticketReference}`);
+
+      // ONLINE action → backend returned a Razorpay Payment Link. Open WhatsApp
+      // with the link so the admin can share it with the member in one tap.
+      if (action === "ONLINE" && response.paymentLinkUrl && isIndian && memberContact.length === 10) {
+        const msg =
+          `Hello! You have been registered for *${selectedEvent.title}*.%0A%0A` +
+          `📅 ${selectedEvent.eventDate} · ${selectedEvent.startTime}%0A` +
+          `📍 ${selectedEvent.venue}%0A%0A` +
+          `🎫 Tickets: ${form.memberCount} member + ${form.guestCount} guest%0A` +
+          `💰 Total: ₹${Number(response.totalAmount ?? orderTotal).toLocaleString("en-IN")}%0A%0A` +
+          `Please complete your payment by clicking the link below:%0A` +
+          encodeURIComponent(response.paymentLinkUrl);
+        window.open(`https://wa.me/91${memberContact}?text=${msg}`, "_blank");
+      }
+
       const params = new URLSearchParams({
         ticketReference: response.ticketReference || "",
         quantity: String(response.quantity || quantity),
@@ -262,7 +279,8 @@ export default function AdminDirectBookingPage() {
         eventVenue: response.eventVenue || selectedEvent.venue || "",
         bookedBy: response.bookedBy || "",
         bookedAt: response.bookedAt || "",
-        mobileNumber: mobileNumber || "",
+        memberContact: memberContact,
+        paymentLinkUrl: response.paymentLinkUrl || "",
       });
       router.push(`/admin/bookings/success?${params.toString()}`);
     } catch (err: any) {
@@ -361,33 +379,40 @@ export default function AdminDirectBookingPage() {
             </div>
           </div>
 
-          {/* Mobile Number */}
+          {/* Member Contact — required by backend (phone for INDIAN, email for OVERSEAS) */}
           <div>
-            <label className="label">Mobile Number <span className="text-navy/40">(for ticket delivery, optional)</span></label>
-            <input
-              type="tel"
-              className="input"
-              placeholder="e.g. 9876543210"
-              pattern="[0-9]{10}"
-              maxLength={10}
-              value={mobileNumber}
-              onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
-            />
-            {mobileNumber && mobileNumber.length < 10 && (
-              <p className="mt-1 text-xs text-red-600">Enter exactly 10 digits</p>
+            <label className="label">
+              {isIndian ? "Member Mobile Number" : "Member Email"}
+              <span className="text-navy/40">
+                {isIndian ? " (payment link is sent here via WhatsApp)" : " (payment link is sent here)"}
+              </span>
+            </label>
+            {isIndian ? (
+              <input
+                type="tel"
+                className="input"
+                placeholder="e.g. 9876543210"
+                inputMode="numeric"
+                pattern="[6-9][0-9]{9}"
+                maxLength={10}
+                value={memberContact}
+                onChange={(e) => setMemberContact(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              />
+            ) : (
+              <input
+                type="email"
+                className="input"
+                placeholder="member@example.com"
+                value={memberContact}
+                onChange={(e) => setMemberContact(e.target.value)}
+              />
+            )}
+            {memberContact && !contactValid && (
+              <p className="mt-1 text-xs text-red-600">
+                {isIndian ? "Enter a valid 10-digit mobile number" : "Enter a valid email address"}
+              </p>
             )}
           </div>
-
-          {canSendPaymentLink && (
-            <button
-              type="button"
-              onClick={handleSendPaymentLink}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-green-600 text-green-700 hover:bg-green-50 transition-colors font-medium"
-            >
-              <MessageCircle className="h-4 w-4" />
-              Send Payment Link via WhatsApp
-            </button>
-          )}
 
           {/* Member Type */}
           <div>
@@ -448,7 +473,7 @@ export default function AdminDirectBookingPage() {
           {!isFreeEvent && (
             <div>
               <label className="label">Payment Action</label>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => setAction("PAY_AT_GATE")}
@@ -458,6 +483,16 @@ export default function AdminDirectBookingPage() {
                     <Wallet className="h-4 w-4" /> Pay at Gate
                   </span>
                   <span className="text-xs text-navy/60">Member pays cash/card at the venue</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAction("ONLINE")}
+                  className={`card flex flex-col items-start gap-1 p-3 text-left transition-colors ${action === "ONLINE" ? "border-navy ring-2 ring-navy/20" : "hover:border-navy/30"}`}
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold text-navy">
+                    <CreditCard className="h-4 w-4" /> Online
+                  </span>
+                  <span className="text-xs text-navy/60">Razorpay link sent to the member via WhatsApp; seat held now</span>
                 </button>
                 {role === "ADMIN" && (
                   <button
@@ -472,6 +507,11 @@ export default function AdminDirectBookingPage() {
                   </button>
                 )}
               </div>
+              {action === "ONLINE" && (
+                <p className="mt-2 text-xs text-navy/50">
+                  A Razorpay Payment Link will be created and WhatsApp will open with the link ready to send to {isIndian ? `+91 ${memberContact || "…"}` : memberContact.trim() || "…"}.
+                </p>
+              )}
             </div>
           )}
 
