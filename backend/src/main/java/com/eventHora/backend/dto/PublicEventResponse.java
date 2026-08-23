@@ -1,6 +1,7 @@
 package com.eventHora.backend.dto;
 
 import com.eventHora.backend.Enum.EventCategory;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 
@@ -82,5 +83,6 @@ public class PublicEventResponse {
 
     private String uniqueEventLink;
     private boolean registrationOpen;             // false when deadline has passed or event is full
+    @JsonProperty("isSoldOut")
     private boolean isSoldOut;                    // true when booked tickets >= total capacity
 }
