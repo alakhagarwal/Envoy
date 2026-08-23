@@ -332,8 +332,6 @@ public class EventService {
                 .contactPersonName(event.getContactPersonName())
                 .contactPersonPhone(event.getContactPersonPhone())
                 .media(toMediaDtoList(event))
-                .totalCapacity(event.getTotalCapacity())
-                .availableCount(available)
                 .uniqueEventLink(event.getUniqueEventLink())
                 .registrationOpen(
                         event.getStatus() == EventStatus.PUBLISHED
@@ -379,6 +377,7 @@ public class EventService {
                 .ticketReference(r.getTicketReference())
                 .memberId(r.getMemberId())
                 .memberType(r.getMemberType())
+                .memberContact(r.getMemberContact())
                 .quantity(r.getQuantity())
                 .totalAmount(r.getTotalAmount())
                 .paymentStatus(r.getPaymentStatus())
