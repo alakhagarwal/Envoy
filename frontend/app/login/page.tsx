@@ -65,7 +65,7 @@ function StaffForm({ onDone }: { onDone: (role: "ADMIN" | "STAFF") => void }) {
       <div><label className="label">Email</label><input className="input" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required /></div>
       <div><label className="label">Password</label><input className="input" value={password} onChange={(e) => setPassword(e.target.value)} type="password" required /></div>
       <button className="btn-dark w-full" disabled={busy}>{busy ? "Signing in…" : "Sign In"}</button>
-      <p className="text-xs text-navy/50 text-center">Try admin@eventhora.com / Admin@1234 (dev)</p>
+      <p className="text-xs text-navy/50 text-center">Try admin@envoy.com / Admin@1234 (dev)</p>
     </form>
   );
 }

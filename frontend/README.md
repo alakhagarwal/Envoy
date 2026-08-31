@@ -15,8 +15,8 @@ Open http://localhost:3000
 Backend base URL defaults to `http://localhost:8080`. Override with `NEXT_PUBLIC_API_BASE_URL`.
 
 Dev seed credentials:
-- ADMIN: admin@eventhora.com / Admin@1234
-- STAFF: staff@eventhora.com / Staff@1234
+- ADMIN: admin@envoy.com / Admin@1234
+- STAFF: staff@envoy.com / Staff@1234
 
 ## Routes
 
