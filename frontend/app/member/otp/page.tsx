@@ -75,7 +75,7 @@ export default function OtpPage() {
           key: rzpKey,
           amount: Math.round(Number(result.totalAmount) * 100),
           currency: "INR",
-          name: "EventHora",
+          name: "Envoy",
           description: `${result.eventTitle} — ${result.quantity} ticket(s)`,
           order_id: result.razorpayOrderId,
           handler: async (response: any) => {

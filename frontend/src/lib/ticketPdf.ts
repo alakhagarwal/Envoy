@@ -158,5 +158,5 @@ export async function generateTicketPdf(params: {
   doc.setTextColor(255, 255, 255);
   doc.text("Present this QR code at the entry gate for check-in.", pw / 2, ph - footerH / 2 + 4, { align: "center" });
 
-  doc.save(`EventHora-Ticket-${params.ticketReference}.pdf`);
+  doc.save(`Envoy-Ticket-${params.ticketReference}.pdf`);
 }

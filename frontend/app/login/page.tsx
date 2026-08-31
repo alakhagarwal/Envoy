@@ -15,7 +15,7 @@ export default function LoginPage() {
     <div className="mx-auto max-w-5xl px-4 md:px-6 py-8 md:py-16">
       <div className="text-center mb-6 md:mb-10">
         <div className="eyebrow">Access your account</div>
-        <h1 className="h1 mt-2">Sign in to EventHora</h1>
+        <h1 className="h1 mt-2">Sign in to Envoy</h1>
         <p className="text-navy/60 mt-2 text-sm md:text-base">Choose the login method that applies to you.</p>
       </div>
 

@@ -1,6 +1,6 @@
-# EventHora Frontend (Next.js + TypeScript)
+# Envoy Frontend (Next.js + TypeScript)
 
-Complete frontend for the EventHora backend.
+Complete frontend for the Envoy backend.
 
 ## Getting started
 

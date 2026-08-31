@@ -136,7 +136,7 @@ export default function Navbar() {
             </button>
             <Link href="/" className="flex items-center gap-2">
               <span className="grid h-7 w-7 place-items-center rounded-md bg-gold text-navy font-bold text-sm">E</span>
-              <span className="font-display text-lg">EventHora</span>
+              <span className="font-display text-lg">Envoy</span>
             </Link>
           </div>
 

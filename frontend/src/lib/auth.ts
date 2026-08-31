@@ -4,7 +4,7 @@ export type Session = { role: "ADMIN" | "STAFF"; name: string; email: string } |
 
 export type MemberSession = { sessionToken: string; memberId?: string; memberType?: "INDIAN" | "OVERSEAS"; maskedIdentifier?: string } | null;
 
-const AUTH_EVENT = "eventhora:authchange";
+const AUTH_EVENT = "envoy:authchange";
 
 function notifyAuthChange() {
   if (typeof window === "undefined") return;
