@@ -26,7 +26,7 @@ function usePerView() {
   useEffect(() => {
     const compute = () => {
       const w = window.innerWidth;
-      setPerView(w >= 1024 ? 5 : 3);
+      setPerView(w >= 1024 ? 5 : w >= 768 ? 3 : 1);
     };
     compute();
     window.addEventListener("resize", compute);
@@ -56,9 +56,9 @@ export function PhotoCarousel({ photos }: { photos: EventMedia[] }) {
           {photos.map((photo, i) => (
             <div
               key={photo.id}
-              // Widths mirror usePerView breakpoints (2 / 3 / 5) but live in CSS,
+              // Widths mirror usePerView breakpoints (1 / 3 / 5) but live in CSS,
               // so tiles are correctly sized even before JS hydrates.
-              className="min-w-0 w-1/3 shrink-0 px-1 lg:w-1/5"
+              className="min-w-0 w-full shrink-0 px-1 md:w-1/3 lg:w-1/5"
             >
               <div className="group relative aspect-video overflow-hidden rounded-lg bg-navy/5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -69,7 +69,7 @@ export function PhotoCarousel({ photos }: { photos: EventMedia[] }) {
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
                 {photo.caption && (
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 opacity-100 md:opacity-0 md:transition-opacity md:duration-200 md:group-hover:opacity-100">
                     <p className="truncate text-xs text-white">{photo.caption}</p>
                   </div>
                 )}
@@ -107,7 +107,7 @@ export function PhotoCarousel({ photos }: { photos: EventMedia[] }) {
 }
 
 export function VideoCarousel({ videos }: { videos: EventMedia[] }) {
-  const perView = 3;
+  const perView = usePerView();
   const [idx, setIdx] = useState(0);
   const maxIdx = Math.max(0, videos.length - perView);
 
@@ -125,7 +125,7 @@ export function VideoCarousel({ videos }: { videos: EventMedia[] }) {
           style={{ transform: `translateX(-${(idx * 100) / perView}%)` }}
         >
           {videos.map((video, i) => (
-            <div key={video.id} className="min-w-0 w-1/3 shrink-0 px-1">
+            <div key={video.id} className="min-w-0 w-full shrink-0 px-1 md:w-1/3">
               <div className="relative aspect-video overflow-hidden rounded-lg border border-navy/10 bg-navy shadow-sm">
                 <iframe
                   src={toEmbedUrl(video.url)}

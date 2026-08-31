@@ -8,11 +8,9 @@ import { api } from "@/lib/api";
 import { clearMemberSession, getMemberSession } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 import SearchInput from "@/components/SearchInput";
-import EventSlider from "@/components/EventSlider";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import QRCode from "qrcode";
 import { generateTicketPdf } from "@/lib/ticketPdf";
-import type { EventSummary } from "@/components/EventCard";
 
 type BookingRow = {
   ticketReference: string;
@@ -67,21 +65,8 @@ function StatusBadge({ status }: { status: BookingRow["paymentStatus"] }) {
   return <span className={`chip ${tone}`}>{status.replaceAll("_", " ")}</span>;
 }
 
-/** Convert a BookingRow into an EventSummary shape for the slider */
-function bookingToEvent(b: BookingRow): EventSummary {
-  return {
-    id: b.ticketReference,
-    title: b.eventTitle,
-    eventDate: b.eventDate,
-    startTime: b.eventStartTime ?? undefined,
-    venue: b.eventVenue ?? undefined,
-    bannerUrl: b.bannerUrl ?? null,
-    uniqueEventLink: b.eventUniqueLink,
-    registrationOpen: undefined, // not relevant for past bookings
-  };
-}
-
 export default function MemberBookingsPage() {
+
   const router = useRouter();
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -130,16 +115,6 @@ export default function MemberBookingsPage() {
   }, [bookings, debouncedQuery]);
 
   /* Split into upcoming vs past for the sliders */
-  const upcomingBookings = useMemo(
-    () => filteredBookings.filter((b) => !b.eventDate || new Date(b.eventDate) >= new Date()),
-    [filteredBookings]
-  );
-
-  const pastBookings = useMemo(
-    () => filteredBookings.filter((b) => b.eventDate && new Date(b.eventDate) < new Date()),
-    [filteredBookings]
-  );
-
   const downloadBookingTicket = async (booking: BookingRow) => {
     try {
       const qrPayload = booking.ticketReference;
@@ -158,6 +133,23 @@ export default function MemberBookingsPage() {
     } catch (err: any) {
       toast.error(err?.message || "Failed to generate ticket PDF.");
     }
+  };
+
+  const viewTicket = (booking: BookingRow) => {
+    sessionStorage.setItem(
+      "bookingResult",
+      JSON.stringify({
+        ticketReference: booking.ticketReference,
+        eventTitle: booking.eventTitle,
+        eventDate: booking.eventDate || "",
+        startTime: booking.eventStartTime || "",
+        venue: booking.eventVenue || "",
+        quantity: booking.quantity,
+        totalAmount: booking.totalAmount,
+        paymentStatus: booking.paymentStatus,
+      })
+    );
+    router.push("/success/thanku");
   };
 
   const shareBooking = async (booking: BookingRow) => {
@@ -209,7 +201,7 @@ export default function MemberBookingsPage() {
 
   return (
     <>
-      {/* ── Mobile Layout: BookMyShow-style sliders ── */}
+      {/* ── Mobile Layout: simple list with View Ticket ── */}
       <div className="md:hidden">
         {/* Header */}
         <div className="px-4 pt-5 pb-3">
@@ -235,43 +227,33 @@ export default function MemberBookingsPage() {
           )}
         </div>
 
-        {/* Upcoming Events Slider */}
-        <EventSlider
-          title="Upcoming Events"
-          eyebrow="Your tickets"
-          events={upcomingBookings.map(bookingToEvent)}
-          getHref={(e) => `/events/${e.uniqueEventLink}`}
-          actionLabel="View Ticket"
-          loading={loading}
-          emptyMessage="No upcoming bookings."
-        />
-
-        {/* Past Events Slider */}
-        <EventSlider
-          title="Past Events"
-          eyebrow="Your history"
-          events={pastBookings.map(bookingToEvent)}
-          getHref={(e) => `/events/${e.uniqueEventLink}`}
-          loading={loading}
-          emptyMessage="No past bookings."
-        />
-
-        {/* Search result list (appears when searching) */}
-        {!loading && debouncedQuery && filteredBookings.length > 0 && (
-          <div className="px-4 pb-6">
-            <h2 className="font-display text-base font-semibold text-navy mb-3">
-              Search Results
-            </h2>
-            <div className="space-y-3">
-              {filteredBookings.map((booking) => (
-                <MobileBookingCard
-                  key={`${booking.ticketReference}-${booking.bookedAt}`}
-                  booking={booking}
-                  onDownload={downloadBookingTicket}
-                  onShare={shareBooking}
-                />
-              ))}
+        {loading ? (
+          <div className="px-4 space-y-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="card animate-pulse p-4 space-y-3">
+                <div className="h-4 w-2/3 rounded bg-navy/10" />
+                <div className="h-3 w-1/2 rounded bg-navy/10" />
+                <div className="h-8 w-full rounded bg-navy/10" />
+              </div>
+            ))}
+          </div>
+        ) : filteredBookings.length === 0 ? (
+          <div className="px-4">
+            <div className="card p-8 text-center text-navy/60">
+              <p className="text-sm">No bookings found.</p>
             </div>
+          </div>
+        ) : (
+          <div className="px-4 space-y-3 pb-6">
+            {filteredBookings.map((booking) => (
+              <MobileBookingCard
+                key={`${booking.ticketReference}-${booking.bookedAt}`}
+                booking={booking}
+                onViewTicket={() => viewTicket(booking)}
+                onDownload={downloadBookingTicket}
+                onShare={shareBooking}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -347,6 +329,9 @@ export default function MemberBookingsPage() {
 
                   <div className="flex flex-col gap-2 text-sm text-navy/70 md:items-end">
                     <div className="flex gap-2">
+                      <button type="button" className="btn-primary w-fit" onClick={() => viewTicket(booking)}>
+                        View Ticket
+                      </button>
                       {["CONFIRMED", "FREE", "COMPLIMENTARY", "PAY_AT_GATE"].includes(booking.paymentStatus) && (
                         <button type="button" className="btn-outline w-fit" onClick={() => downloadBookingTicket(booking)}>
                           <Download className="h-4 w-4" /> Download
@@ -376,13 +361,15 @@ export default function MemberBookingsPage() {
   );
 }
 
-/* Compact booking card used in search results on mobile */
+/* Compact booking card used in the mobile listing */
 function MobileBookingCard({
   booking,
+  onViewTicket,
   onDownload,
   onShare,
 }: {
   booking: BookingRow;
+  onViewTicket: () => void;
   onDownload: (b: BookingRow) => void;
   onShare: (b: BookingRow) => void;
 }) {
@@ -406,6 +393,13 @@ function MobileBookingCard({
         {" · "}Qty: <span className="font-medium text-navy">{booking.quantity}</span>
       </div>
       <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onViewTicket}
+          className="btn-primary text-xs py-1 px-3 w-fit"
+        >
+          View Ticket
+        </button>
         {["CONFIRMED", "FREE", "COMPLIMENTARY", "PAY_AT_GATE"].includes(booking.paymentStatus) && (
           <button
             type="button"
