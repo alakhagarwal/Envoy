@@ -16,7 +16,7 @@ export default function NewEvent() {
       <div className="eyebrow">Admin</div>
       <h1 className="h1 mt-2 mb-8">Create Event</h1>
       <EventForm
-        onSaved={(r) => { if (r?.id) router.push(`/admin/events/${r.id}`); }}
+        onSaved={() => {}}
         onPublished={() => router.push("/admin/my-events")}
       />
     </div>

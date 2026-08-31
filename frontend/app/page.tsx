@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { getSession, isLoggedIn, clearSession, clearMemberSession, onAuthChange } from "@/lib/auth";
+import { getSession, isLoggedIn, clearSession, clearMemberSession, getMemberSession, onAuthChange } from "@/lib/auth";
 import EventSlider from "@/components/EventSlider";
 import type { EventSummary } from "@/components/EventCard";
 
@@ -35,7 +35,31 @@ export default function Landing() {
     };
     sync();
     // Re-sync when auth state changes anywhere (login, logout, expired token).
-    return onAuthChange(sync);
+    const unsub = onAuthChange(sync);
+
+    // Validate session server-side immediately on load so stale / revoked
+    // tokens are caught without waiting for the user to hit a protected page.
+    const session = getSession();
+    if (session) {
+      // Staff / admin — JWT-based; a 401/403 from the server means the token is dead.
+      api.me().catch(() => {
+        clearSession();
+        setLoggedIn(false);
+        setIsStaffOrAdmin(false);
+      });
+    } else {
+      const ms = getMemberSession();
+      if (ms?.sessionToken) {
+        // Member — session-token-based; validate via myBookings (no JWT needed).
+        api.myBookings(ms.sessionToken).catch(() => {
+          clearMemberSession();
+          setLoggedIn(false);
+          setIsStaffOrAdmin(false);
+        });
+      }
+    }
+
+    return unsub;
   }, []);
 
   const logout = () => {

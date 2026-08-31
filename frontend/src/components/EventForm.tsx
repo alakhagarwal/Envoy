@@ -127,20 +127,31 @@ export default function EventForm({
     return null;
   };
 
-  const createDraft = () => doAction(async () => {
-    const r: any = await api.createEvent(buildPayload());
-    if (r?.id) {
-      setCurrentId(r.id);
-      if (r.bannerUrl) setBannerUrl(r.bannerUrl);
-      if (pendingBanner) {
-        await doBannerUpload(r.id, pendingBanner);
-        setPendingBanner(null);
+  const createDraft = () => {
+    const scrollY = window.scrollY;
+    return doAction(async () => {
+      const r: any = await api.createEvent(buildPayload());
+      if (r?.id) {
+        setCurrentId(r.id);
+        if (r.bannerUrl) setBannerUrl(r.bannerUrl);
+        if (pendingBanner) {
+          await doBannerUpload(r.id, pendingBanner);
+          setPendingBanner(null);
+        }
       }
-    }
-    return r;
-  }, "Create draft");
+      return r;
+    }, "Create draft").then(() => {
+      requestAnimationFrame(() => window.scrollTo(0, scrollY));
+    });
+  };
 
-  const saveDraft = () => currentId && doAction(() => api.updateEvent(currentId, buildPayload()), "Save");
+  const saveDraft = () => {
+    if (!currentId) return;
+    const scrollY = window.scrollY;
+    doAction(() => api.updateEvent(currentId, buildPayload()), "Save").then(() => {
+      requestAnimationFrame(() => window.scrollTo(0, scrollY));
+    });
+  };
   const publish = async () => {
     if (!currentId) return;
     setBusy("Publish");
@@ -296,7 +307,7 @@ export default function EventForm({
                 </select>
               </Field>
             </Grid>
-            <Field label="Description"><textarea rows={5} className="input" value={values.description} onChange={(e) => set("description", e.target.value)} /></Field>
+            <Field label="Description" className="mt-3"><textarea rows={5} className="input" value={values.description} onChange={(e) => set("description", e.target.value)} /></Field>
           </Section>
 
           <Section title="Banner">
@@ -588,6 +599,6 @@ function Grid({ cols = 2, children }: { cols?: number; children: React.ReactNode
   const map: Record<number, string> = { 2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "md:grid-cols-4" };
   return <div className={`grid gap-3 ${map[cols] || "md:grid-cols-2"}`}>{children}</div>;
 }
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><label className="label">{label}</label>{children}</div>;
+function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return <div className={className}><label className="label">{label}</label>{children}</div>;
 }
