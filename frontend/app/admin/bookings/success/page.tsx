@@ -6,7 +6,6 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { getSession } from "@/lib/auth";
 import { generateTicketPdf } from "@/lib/ticketPdf";
-import { Smartphone } from "lucide-react";
 
 function formatEventDate(d?: string) {
   if (!d) return "";
@@ -51,10 +50,6 @@ function AdminBookingSuccessContent() {
     bookedAt: params.get("bookedAt") || "",
     memberContact: params.get("memberContact") || "",
   };
-
-  const whatsappMessage = useMemo(() => {
-    return `🎟️ *${booking.eventTitle}* Ticket%0A%0A📅 ${formatEventDate(booking.eventDate)} · ${formatTime(booking.eventStartTime)}%0A📍 ${booking.eventVenue}%0A%0A🎫 *Ref:* ${booking.ticketReference}%0A👤 Member: ${booking.memberId}%0A🎟️ Qty: ${booking.quantity}%0A💰 Amount: ${formatAmount(booking.totalAmount)}%0A%0APresent this ticket reference at the entry gate.`;
-  }, [booking]);
 
   const ticketRef = booking.ticketReference;
 
@@ -164,19 +159,6 @@ function AdminBookingSuccessContent() {
             <div><span className="label">{/^[6-9]\d{9}$/.test(booking.memberContact) ? "Mobile (Payment/Ticket)" : "Email (Payment/Ticket)"}</span><p className="text-navy">{booking.memberContact}</p></div>
           )}
         </div>
-
-        {booking.memberContact && /^[6-9]\d{9}$/.test(booking.memberContact) && (
-          <div className="border-t border-navy/10 pt-4">
-            <a
-              href={`https://wa.me/91${booking.memberContact.replace(/[^0-9]/g, "")}?text=${whatsappMessage}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-outline w-full flex items-center justify-center gap-2 py-3 border-green-600 text-green-700 hover:bg-green-50"
-            >
-              <Smartphone className="h-4 w-4" /> Send Ticket via WhatsApp
-            </a>
-          </div>
-        )}
 
         <div className="flex flex-wrap gap-3 border-t border-navy/10 pt-4">
           <button onClick={handleDownloadPdf} className="btn-dark">
