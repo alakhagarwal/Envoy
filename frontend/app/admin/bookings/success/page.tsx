@@ -4,8 +4,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import QRCode from "qrcode";
-import jsPDF from "jspdf";
 import { getSession } from "@/lib/auth";
+import { generateTicketPdf } from "@/lib/ticketPdf";
 
 function formatEventDate(d?: string) {
   if (!d) return "";
@@ -48,15 +48,14 @@ function AdminBookingSuccessContent() {
     eventVenue: params.get("eventVenue") || "",
     bookedBy: params.get("bookedBy") || "",
     bookedAt: params.get("bookedAt") || "",
+    memberContact: params.get("memberContact") || "",
   };
-
-  const isFree = booking.paymentStatus === "FREE" || booking.paymentStatus === "COMPLIMENTARY";
 
   const ticketRef = booking.ticketReference;
 
   const qrPayload = useMemo(() => {
     if (!ticketRef) return null;
-    return `EVTHORA:${ticketRef}`;
+    return ticketRef;
   }, [ticketRef]);
 
   const [qrImageDataUrl, setQrImageDataUrl] = useState<string | null>(null);
@@ -86,106 +85,17 @@ function AdminBookingSuccessContent() {
 
   const handleDownloadPdf = async () => {
     if (!ticketRef || !qrImageDataUrl) return;
-
-    const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
-    const pw = 595.28, ph = 841.89, mx = 36;
-
-    const navyR = 15, navyG = 27, navyB = 61;
-    const goldR = 201, goldG = 168, goldB = 76;
-    const creamR = 250, creamG = 247, creamB = 240;
-
-    doc.setFillColor(creamR, creamG, creamB);
-    doc.rect(0, 0, pw, ph, "F");
-
-    const headerH = 90;
-    doc.setFillColor(navyR, navyG, navyB);
-    doc.rect(0, 0, pw, headerH, "F");
-    doc.setFillColor(goldR, goldG, goldB);
-    doc.rect(0, headerH, pw, 4, "F");
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(26);
-    doc.setTextColor(255, 255, 255);
-    doc.text("EVENTHORA", pw / 2, 40, { align: "center" });
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(200, 200, 220);
-    doc.text("Event Ticket", pw / 2, 60, { align: "center" });
-
-    const cardX = mx, cardW = pw - mx * 2, cardY = headerH + 24, cardH = 640;
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(220, 220, 225);
-    doc.setLineWidth(0.5);
-    doc.roundedRect(cardX, cardY, cardW, cardH, 8, 8, "FD");
-
-    let y = cardY + 28;
-    const leftCol = cardX + 24, rightCol = cardX + cardW / 2 + 12;
-    const labelColor: [number, number, number] = [140, 145, 160];
-    const valueColor: [number, number, number] = [navyR, navyG, navyB];
-
-    const drawField = (lx: number, ly: number, label: string, value: string) => {
-      doc.setFontSize(8); doc.setFont("helvetica", "normal");
-      doc.setTextColor(...labelColor); doc.text(label.toUpperCase(), lx, ly);
-      doc.setFontSize(11); doc.setFont("helvetica", "bold");
-      doc.setTextColor(...valueColor); doc.text(value || "—", lx, ly + 14);
-    };
-
-    drawField(leftCol, y, "Event", booking.eventTitle);
-    drawField(rightCol, y, "Date", formatEventDate(booking.eventDate));
-    y += 42;
-    drawField(leftCol, y, "Time", formatTime(booking.eventStartTime));
-    drawField(rightCol, y, "Venue", booking.eventVenue);
-    y += 42;
-
-    y += 8;
-    doc.setDrawColor(230, 230, 235);
-    doc.setLineWidth(0.5);
-    doc.line(cardX + 20, y, cardX + cardW - 20, y);
-    y += 20;
-
-    const qrSize = 240, qrX = (pw - qrSize) / 2;
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(navyR, navyG, navyB);
-    doc.setLineWidth(2);
-    doc.roundedRect(qrX - 6, y - 6, qrSize + 12, qrSize + 12, 6, 6, "FD");
-    doc.addImage(qrImageDataUrl, "PNG", qrX, y, qrSize, qrSize);
-
-    y += qrSize + 24;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(16);
-    doc.setTextColor(navyR, navyG, navyB);
-    doc.text(ticketRef, pw / 2, y, { align: "center" });
-    y += 28;
-
-    doc.setDrawColor(230, 230, 235);
-    doc.setLineWidth(0.5);
-    doc.line(cardX + 20, y, cardX + cardW - 20, y);
-    y += 24;
-
-    const amountText = isFree ? "Free" : `Rs. ${Number(booking.totalAmount).toLocaleString("en-IN")}`;
-
-    const drawDetail = (lx: number, ly: number, label: string, value: string) => {
-      doc.setFontSize(8); doc.setFont("helvetica", "normal");
-      doc.setTextColor(...labelColor); doc.text(label.toUpperCase(), lx, ly);
-      doc.setFontSize(11); doc.setFont("helvetica", "bold");
-      doc.setTextColor(...valueColor); doc.text(value || "—", lx, ly + 14);
-    };
-
-    drawDetail(leftCol, y, "Ticket Ref", ticketRef);
-    drawDetail(rightCol, y, "Quantity", booking.quantity);
-    y += 42;
-    drawDetail(leftCol, y, "Amount", amountText);
-    drawDetail(rightCol, y, "Payment Status", booking.paymentStatus);
-
-    const footerH = 52;
-    doc.setFillColor(navyR, navyG, navyB);
-    doc.rect(0, ph - footerH, pw, footerH, "F");
-    doc.setFontSize(9);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(255, 255, 255);
-    doc.text("Present this QR code at the entry gate for check-in.", pw / 2, ph - footerH / 2 + 4, { align: "center" });
-
-    doc.save(`EventHora-Ticket-${ticketRef}.pdf`);
+    await generateTicketPdf({
+      ticketReference: ticketRef,
+      eventTitle: booking.eventTitle,
+      eventDate: booking.eventDate,
+      startTime: booking.eventStartTime,
+      venue: booking.eventVenue,
+      quantity: Number(booking.quantity),
+      totalAmount: Number(booking.totalAmount),
+      paymentStatus: booking.paymentStatus,
+      qrImageDataUrl,
+    });
   };
 
   const handlePrint = () => {
@@ -245,6 +155,9 @@ function AdminBookingSuccessContent() {
           <div><span className="label">Status</span><p className="text-navy">{booking.paymentStatus.replace("_", " ")}</p></div>
           <div><span className="label">Booked By</span><p className="text-navy">{booking.bookedBy}</p></div>
           <div><span className="label">Booked At</span><p className="text-navy">{booking.bookedAt ? new Date(booking.bookedAt).toLocaleString() : "-"}</p></div>
+          {booking.memberContact && (
+            <div><span className="label">{/^[6-9]\d{9}$/.test(booking.memberContact) ? "Mobile (Payment/Ticket)" : "Email (Payment/Ticket)"}</span><p className="text-navy">{booking.memberContact}</p></div>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-3 border-t border-navy/10 pt-4">

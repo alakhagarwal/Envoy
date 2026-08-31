@@ -2,14 +2,25 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { getMemberSession, getSession } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 
 export default function ProfilePage() {
   const [me, setMe] = useState<any>(null);
   const router = useRouter();
+
   useEffect(() => {
-    if (typeof window !== "undefined" && !localStorage.getItem("accessToken")) { router.push("/login"); return; }
-    api.me().then(setMe).catch((e) => toast.error(e.message));
+    const memberSession = getMemberSession();
+    if (memberSession?.sessionToken) {
+      router.replace("/member/profile");
+      return;
+    }
+    const staffSession = getSession();
+    if (staffSession) {
+      api.me().then(setMe).catch((e) => toast.error(e.message));
+    } else {
+      router.push("/login");
+    }
   }, [router]);
 
   return (
@@ -23,6 +34,9 @@ export default function ProfilePage() {
           <Row k="Role" v={me.role} />
           {me.createdAt && <Row k="Joined" v={new Date(me.createdAt).toLocaleString()} />}
         </div>
+      )}
+      {!me && (
+        <p className="mt-6 text-navy/60">Loading profile…</p>
       )}
     </div>
   );

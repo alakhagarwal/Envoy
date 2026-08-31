@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { saveSession } from "@/lib/auth";
+import { clearMemberSession, clearSession, saveMemberSession, saveSession } from "@/lib/auth";
 import { toast } from "@/lib/toast";
 
 type Tab = "staff" | "indian" | "overseas";
@@ -15,7 +15,7 @@ export default function LoginPage() {
     <div className="mx-auto max-w-5xl px-4 md:px-6 py-8 md:py-16">
       <div className="text-center mb-6 md:mb-10">
         <div className="eyebrow">Access your account</div>
-        <h1 className="h1 mt-2">Sign in to EventHora</h1>
+        <h1 className="h1 mt-2">Sign in to Envoy</h1>
         <p className="text-navy/60 mt-2 text-sm md:text-base">Choose the login method that applies to you.</p>
       </div>
 
@@ -38,7 +38,7 @@ export default function LoginPage() {
       </div>
 
       <div className="card p-4 md:p-8">
-        {tab === "staff" && <StaffForm onDone={(role) => router.push(role === "ADMIN" ? "/admin/my-events" : "/")} />}
+        {tab === "staff" && <StaffForm onDone={(role) => router.push(role === "ADMIN" ? "/admin/dashboard" : "/")} />}
         {tab === "indian" && <MemberForm memberType="INDIAN" onDone={() => router.push("/events")} />}
         {tab === "overseas" && <MemberForm memberType="OVERSEAS" onDone={() => router.push("/events")} />}
       </div>
@@ -54,6 +54,7 @@ function StaffForm({ onDone }: { onDone: (role: "ADMIN" | "STAFF") => void }) {
     e.preventDefault(); setBusy(true);
     try {
       const res = await api.login(email, password);
+      clearMemberSession();
       saveSession(res.accessToken, { role: res.role, name: res.name, email: res.email });
       onDone(res.role);
     } catch (e: any) { toast.error(e.message || "Login failed"); } finally { setBusy(false); }
@@ -64,7 +65,7 @@ function StaffForm({ onDone }: { onDone: (role: "ADMIN" | "STAFF") => void }) {
       <div><label className="label">Email</label><input className="input" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required /></div>
       <div><label className="label">Password</label><input className="input" value={password} onChange={(e) => setPassword(e.target.value)} type="password" required /></div>
       <button className="btn-dark w-full" disabled={busy}>{busy ? "Signing in…" : "Sign In"}</button>
-      <p className="text-xs text-navy/50 text-center">Try admin@eventhora.com / Admin@1234 (dev)</p>
+      <p className="text-xs text-navy/50 text-center">Try admin@envoy.com / Admin@1234 (dev)</p>
     </form>
   );
 }
@@ -78,8 +79,13 @@ function MemberForm({ memberType, onDone }: { memberType: "INDIAN" | "OVERSEAS";
     e.preventDefault(); setBusy(true);
     try {
       const res: any = await api.verifyMember({ memberId, identifier, memberType });
-      if (res?.sessionToken) localStorage.setItem("memberSession", JSON.stringify(res));
-      onDone();
+      if (res?.sessionToken) {
+        clearSession();
+        saveMemberSession(res);
+        onDone();
+      } else {
+        toast.error("Login failed — no session returned. Please try again.");
+      }
     } catch (e: any) { toast.error(e.message || "Verification failed"); } finally { setBusy(false); }
   };
 

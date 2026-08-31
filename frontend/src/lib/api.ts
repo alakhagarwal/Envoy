@@ -1,9 +1,19 @@
 import type { CheckInResponse, LookupResponse } from "@/types/staff";
+import { clearSession } from "@/lib/auth";
 
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://172.22.59.98:8080";
 
 type Options = RequestInit & { auth?: boolean; json?: any };
+
+export type EventMedia = {
+  id: string;
+  mediaType: "PHOTO" | "VIDEO";
+  url: string;
+  caption: string | null;
+  sortOrder: number;
+  uploadedAt: string;
+};
 
 export type RegistrationResponse = {
   ticketReference: string;
@@ -19,6 +29,24 @@ function getToken(): string | null {
   return localStorage.getItem("accessToken");
 }
 
+/**
+ * On an auth rejection the stored session is dead (e.g. expired JWT) —
+ * clear it and send the user to login. Shared by apiFetch and the
+ * raw-fetch upload helpers so no endpoint silently swallows a 401/403.
+ */
+function rejectAuth(res: Response, opts?: Options): void {
+  if (res.status !== 401 && res.status !== 403) return;
+  if (typeof window === "undefined" || opts?.auth === false) return;
+  clearSession();
+  if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
+}
+
+function sessionExpiredError(): Error {
+  const err: any = new Error("Session expired. Please log in again.");
+  err.status = 401;
+  return err;
+}
+
 export async function apiFetch<T = any>(path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(opts.headers as Record<string, string> | undefined),
@@ -32,12 +60,7 @@ export async function apiFetch<T = any>(path: string, opts: Options = {}): Promi
     if (t) headers["Authorization"] = `Bearer ${t}`;
   }
   const res = await fetch(`${API_BASE}${path}`, { ...opts, headers, cache: "no-store" });
-  if (res.status === 401 || res.status === 403) {
-    if (typeof window !== "undefined" && opts.auth !== false) {
-      localStorage.removeItem("accessToken");
-      if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
-    }
-  }
+  rejectAuth(res, opts);
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) {
@@ -92,17 +115,61 @@ export const api = {
       body: fd,
       headers: t ? { Authorization: `Bearer ${t}` } : undefined,
     });
-    if (!res.ok) throw new Error("Banner upload failed");
+    rejectAuth(res);
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw sessionExpiredError();
+      const text = await res.text();
+      const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+      const msg = (data && typeof data === "object" && (data.message || data.error)) || "Banner upload failed";
+      throw new Error(msg);
+    }
     return res.json();
   },
+
+  uploadEventPhoto: async (id: string, file: File, caption: string, sortOrder: number) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (caption) fd.append("caption", caption);
+    fd.append("sortOrder", String(sortOrder));
+    const t = getToken();
+    const res = await fetch(`${API_BASE}/api/events/${id}/media/photo`, {
+      method: "POST",
+      body: fd,
+      headers: t ? { Authorization: `Bearer ${t}` } : undefined,
+    });
+    rejectAuth(res);
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw sessionExpiredError();
+      const text = await res.text();
+      const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+      const msg = (data && typeof data === "object" && (data.message || data.error)) || "Photo upload failed";
+      throw new Error(msg);
+    }
+    return res.json();
+  },
+
+  addEventVideo: (id: string, url: string, caption: string, sortOrder: number) =>
+    apiFetch(`/api/events/${id}/media/video`, {
+      method: "POST",
+      json: { url, caption: caption || null, sortOrder },
+    }),
+
+  deleteEventMedia: (id: string, mediaId: string) =>
+    apiFetch(`/api/events/${id}/media/${mediaId}`, { method: "DELETE" }),
+
+  reorderEventMedia: (id: string, orderedIds: string[]) =>
+    apiFetch(`/api/events/${id}/media/reorder`, {
+      method: "PATCH",
+      json: { orderedIds },
+    }),
 
   verifyMember: (body: { memberId: string; identifier: string; memberType: "INDIAN" | "OVERSEAS" }) =>
     apiFetch("/api/registration/verify-member", { method: "POST", json: body, auth: false }),
   initiateBooking: (body: {
     sessionToken: string;
     eventId: string;
-    quantity: number;
-    paymentPreference: "ONLINE" | "AT_GATE";
+    memberQuantity: number;
+    guestQuantity: number;
   }) => apiFetch("/api/registration/initiate", { method: "POST", json: body, auth: false }),
 
   verifyOtp: (body: { sessionToken: string; otp: string }) =>
@@ -133,9 +200,11 @@ export const api = {
   adminRegisterMember: (body: {
     memberId: string;
     memberType: "INDIAN" | "OVERSEAS";
+    memberContact: string;
     eventId: string;
-    quantity: number;
-    action: "PAY_AT_GATE" | "COMPLIMENTARY";
+    memberQuantity: number;
+    guestQuantity: number;
+    action: "PAY_AT_GATE" | "COMPLIMENTARY" | "ONLINE";
   }) => apiFetch("/api/admin/bookings/register", { method: "POST", json: body }),
 
   recordGatePayment: (body: { ticketReference: string; action: "PAID" | "COMPLIMENTARY" }) =>

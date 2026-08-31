@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, Search, ChevronDown, Wallet, Gift, CreditCard } from "lucide-react";
 import { api } from "@/lib/api";
-import { getSession } from "@/lib/auth";
+import { useRequireAuth } from "@/lib/useRequireAuth";
 import { toast } from "@/lib/toast";
+
+const STAFF_OR_ADMIN = ["ADMIN", "STAFF"] as const;
 
 type PublishedEvent = {
   id: string;
@@ -14,9 +16,12 @@ type PublishedEvent = {
   eventDate?: string;
   startTime?: string;
   status?: string;
-  ticketPrice?: number;
-  maxTicketsPerMember?: number;
-  freeTicketsPerRegistration?: number;
+  memberTicketPrice?: number;
+  guestTicketPrice?: number;
+  maxMemberTickets?: number;
+  freeMemberTickets?: number;
+  maxGuestTickets?: number;
+  freeGuestTickets?: number;
   venue?: string;
   availableCount?: number;
   totalCapacity?: number;
@@ -34,47 +39,45 @@ function formatDateTime(value?: string, timeValue?: string) {
   const formattedTime = timeValue
     ? new Date(`1970-01-01T${timeValue}`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
     : date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return `${datePart} · ${formattedTime}`;
+  return `${datePart} \u00b7 ${formattedTime}`;
 }
 
 function formatAmount(amount: number) {
-  return `₹${Number(amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function resetFormState(eventId: string) {
-  return {
-    eventId,
-    memberId: "",
-    memberType: "INDIAN" as const,
-    quantity: 1,
-    action: "PAY_AT_GATE" as const,
-  };
+  return `\u20b9${Number(amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export default function AdminDirectBookingPage() {
+  const session = useRequireAuth(STAFF_OR_ADMIN);
   const router = useRouter();
   const [events, setEvents] = useState<PublishedEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [form, setForm] = useState<{ eventId: string; memberId: string; memberType: "INDIAN" | "OVERSEAS"; quantity: number; action: "PAY_AT_GATE" | "COMPLIMENTARY"; }>({
+  const [action, setAction] = useState<"PAY_AT_GATE" | "COMPLIMENTARY" | "ONLINE">("PAY_AT_GATE");
+  const [memberContact, setMemberContact] = useState("");
+  const [form, setForm] = useState<{
+    eventId: string;
+    memberId: string;
+    memberType: "INDIAN" | "OVERSEAS";
+    memberCount: number;
+    guestCount: number;
+  }>({
     eventId: "",
     memberId: "",
     memberType: "INDIAN",
-    quantity: 1,
-    action: "PAY_AT_GATE",
+    memberCount: 1,
+    guestCount: 0,
   });
 
-  useEffect(() => {
-    const session = getSession();
-    if (!session || (session.role !== "ADMIN" && session.role !== "STAFF")) {
-      router.replace("/login");
-      setAuthReady(true);
-      return;
-    }
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showDropdown, setShowDropdown] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [highlightIdx, setHighlightIdx] = useState(-1);
 
-    setAuthReady(true);
+  const role = session?.role ?? null;
+
+  useEffect(() => {
+    if (!session) return;
     setLoading(true);
     api.adminEvents()
       .then(async (data) => {
@@ -106,7 +109,17 @@ export default function AdminDirectBookingPage() {
         setEvents([]);
       })
       .finally(() => setLoading(false));
-  }, [router]);
+  }, [router, session]);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
   const selectedEvent = useMemo(
     () => events.find((event) => event.id === form.eventId) || null,
@@ -115,21 +128,89 @@ export default function AdminDirectBookingPage() {
 
   useEffect(() => {
     if (!selectedEvent) return;
-    const max = selectedEvent.maxTicketsPerMember || 1;
-    setForm((current) => ({ ...current, quantity: Math.min(current.quantity || 1, max), action: current.action || "PAY_AT_GATE" }));
+    const maxMember = selectedEvent.maxMemberTickets ?? 1;
+    const maxGuest = selectedEvent.maxGuestTickets ?? 0;
+    setForm((current) => ({
+      ...current,
+      memberCount: Math.min(current.memberCount || 1, maxMember),
+      guestCount: Math.min(current.guestCount || 0, maxGuest),
+    }));
   }, [selectedEvent]);
 
-  const ticketPrice = Number(selectedEvent?.ticketPrice || 0);
-  const maxTickets = Number(selectedEvent?.maxTicketsPerMember || 1);
-  const freeTickets = Number(selectedEvent?.freeTicketsPerRegistration || 0);
-  const paidTickets = Math.max(0, form.quantity - freeTickets);
-  const orderTotal = ticketPrice * paidTickets;
+  useEffect(() => {
+    if (role === "STAFF" && action === "COMPLIMENTARY") {
+      setAction("PAY_AT_GATE");
+    }
+  }, [role, action]);
+
+  // Reset contact when the member type changes (phone vs email format).
+  useEffect(() => {
+    setMemberContact("");
+  }, [form.memberType]);
+
+  const isIndian = form.memberType === "INDIAN";
+  const contactValid = isIndian
+    ? /^[6-9]\d{9}$/.test(memberContact)
+    : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberContact.trim());
+
+  const filteredEvents = useMemo(() => {
+    if (!searchQuery.trim()) return events;
+    const q = searchQuery.toLowerCase();
+    return events.filter((e) => e.title.toLowerCase().includes(q));
+  }, [events, searchQuery]);
+
+  useEffect(() => {
+    setHighlightIdx(-1);
+  }, [searchQuery]);
+
+  const selectEvent = (eventId: string) => {
+    setForm((current) => ({ ...current, eventId }));
+    const ev = events.find((e) => e.id === eventId);
+    setSearchQuery(ev?.title || "");
+    setShowDropdown(false);
+    setHighlightIdx(-1);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!showDropdown || filteredEvents.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightIdx((prev) => (prev < filteredEvents.length - 1 ? prev + 1 : 0));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightIdx((prev) => (prev > 0 ? prev - 1 : filteredEvents.length - 1));
+    } else if (e.key === "Enter" && highlightIdx >= 0) {
+      e.preventDefault();
+      selectEvent(filteredEvents[highlightIdx].id);
+    } else if (e.key === "Escape") {
+      setShowDropdown(false);
+    }
+  };
+
+  const memberPrice = Number(selectedEvent?.memberTicketPrice ?? 0);
+  const guestPrice = Number(selectedEvent?.guestTicketPrice ?? 0);
+  const maxMemberTickets = Number(selectedEvent?.maxMemberTickets ?? 1);
+  const freeMemberTickets = Number(selectedEvent?.freeMemberTickets || 0);
+  const maxGuestTickets = Number(selectedEvent?.maxGuestTickets || 0);
+  const freeGuestTickets = Number(selectedEvent?.freeGuestTickets || 0);
+  const hasGuests = maxGuestTickets > 0;
+
+  const paidMemberTickets = Math.max(0, form.memberCount - freeMemberTickets);
+  const paidGuestTickets = Math.max(0, form.guestCount - freeGuestTickets);
+  const orderTotal = paidMemberTickets * memberPrice + paidGuestTickets * guestPrice;
   const isFreeEvent = orderTotal <= 0;
 
-  const updateQuantity = (delta: number) => {
+  const canSubmit = selectedEvent && contactValid && form.memberId.trim().toUpperCase().startsWith("RIC");
+
+  const updateQuantity = (tier: "member" | "guest", delta: number) => {
     setForm((current) => {
-      const next = Math.min(maxTickets, Math.max(1, current.quantity + delta));
-      return { ...current, quantity: next };
+      if (tier === "member") {
+        const next = Math.min(maxMemberTickets, Math.max(1, current.memberCount + delta));
+        return { ...current, memberCount: next };
+      } else {
+        const next = Math.min(maxGuestTickets, Math.max(0, current.guestCount + delta));
+        return { ...current, guestCount: next };
+      }
     });
   };
 
@@ -146,24 +227,35 @@ export default function AdminDirectBookingPage() {
       toast.error("Member ID must start with RIC.");
       return;
     }
+    if (!contactValid) {
+      toast.error(isIndian
+        ? "Enter a valid 10-digit mobile number for the member."
+        : "Enter a valid email address for the member.");
+      return;
+    }
     if (Number(selectedEvent.availableCount || 0) <= 0 || selectedEvent.isSoldOut) {
       toast.error("This event is sold out. Please select another event.");
       return;
     }
+
+    const quantity = form.memberCount + form.guestCount;
 
     setSubmitting(true);
     try {
       const response = await api.adminRegisterMember({
         memberId: trimmedMemberId,
         memberType: form.memberType,
+        memberContact: isIndian ? memberContact : memberContact.trim(),
         eventId: selectedEvent.id,
-        quantity: form.quantity,
-        action: isFreeEvent ? "PAY_AT_GATE" : form.action,
+        memberQuantity: form.memberCount,
+        guestQuantity: form.guestCount,
+        action,
       });
       toast.success(`Member registered: ${response.ticketReference}`);
+
       const params = new URLSearchParams({
         ticketReference: response.ticketReference || "",
-        quantity: String(response.quantity || form.quantity),
+        quantity: String(response.quantity || quantity),
         totalAmount: String(response.totalAmount ?? 0),
         paymentStatus: response.paymentStatus || "FREE",
         memberId: response.memberId || trimmedMemberId,
@@ -173,6 +265,8 @@ export default function AdminDirectBookingPage() {
         eventVenue: response.eventVenue || selectedEvent.venue || "",
         bookedBy: response.bookedBy || "",
         bookedAt: response.bookedAt || "",
+        memberContact: memberContact,
+        paymentLinkUrl: response.paymentLinkUrl || "",
       });
       router.push(`/admin/bookings/success?${params.toString()}`);
     } catch (err: any) {
@@ -191,8 +285,8 @@ export default function AdminDirectBookingPage() {
     }
   };
 
-  if (!authReady) {
-    return <div className="mx-auto max-w-4xl px-4 py-12 text-navy/60">Loading...</div>;
+  if (!session) {
+    return null;
   }
 
   return (
@@ -211,20 +305,49 @@ export default function AdminDirectBookingPage() {
         <div className="card p-8 text-navy/60">No published events are available for walk-in registration.</div>
       ) : (
         <form onSubmit={submit} className="card space-y-6 p-5 md:p-6">
+          {/* Event + Member ID */}
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
+            <div className="relative" ref={dropdownRef}>
               <label className="label">Event</label>
-              <select
-                className="input"
-                value={form.eventId}
-                onChange={(e) => setForm((current) => ({ ...current, eventId: e.target.value }))}
-              >
-                {events.map((event) => (
-                  <option key={event.id} value={event.id}>
-                    {event.title} · {formatDateTime(event.eventDate, event.startTime)} · {event.availableCount}/{event.totalCapacity}
-                  </option>
-                ))}
-              </select>
+              <div className="relative mt-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-navy/40" />
+                <input
+                  type="text"
+                  className="input pl-9 pr-8"
+                  placeholder="Search events..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setShowDropdown(true);
+                    if (!e.target.value) setForm((current) => ({ ...current, eventId: "" }));
+                  }}
+                  onFocus={() => {
+                    setShowDropdown(true);
+                    if (!searchQuery && selectedEvent) {
+                      setSearchQuery(selectedEvent.title);
+                    }
+                  }}
+                  onKeyDown={handleKeyDown}
+                />
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-navy/40" />
+              </div>
+              {showDropdown && filteredEvents.length > 0 && (
+                <ul className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto rounded-lg border border-navy/15 bg-white shadow-lg">
+                  {filteredEvents.map((event, idx) => (
+                    <li
+                      key={event.id}
+                      className={`px-3 py-2.5 text-sm cursor-pointer transition-colors ${idx === highlightIdx ? "bg-navy/10 text-navy font-medium" : "text-navy/80 hover:bg-navy/5"} ${event.id === form.eventId ? "font-semibold" : ""}`}
+                      onClick={() => selectEvent(event.id)}
+                      onMouseEnter={() => setHighlightIdx(idx)}
+                    >
+                      {event.title}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {showDropdown && filteredEvents.length === 0 && searchQuery.trim() && (
+                <div className="absolute z-20 mt-1 w-full rounded-lg border border-navy/15 bg-white p-3 text-sm text-navy/50 text-center">No events found</div>
+              )}
               {selectedEvent && (
                 <p className={`mt-1 text-xs ${selectedEvent.isSoldOut ? "text-red-700" : "text-navy/60"}`}>
                   {selectedEvent.availableCount}/{selectedEvent.totalCapacity} seats remaining
@@ -242,77 +365,164 @@ export default function AdminDirectBookingPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="label">Member Type</label>
-              <div className="flex gap-3">
-                {(["INDIAN", "OVERSEAS"] as const).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setForm((current) => ({ ...current, memberType: type }))}
-                    className={`btn ${form.memberType === type ? "btn-dark" : "btn-outline"}`}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="label">Quantity</label>
-              <div className="flex items-center gap-3">
-                <button type="button" className="btn-outline" onClick={() => updateQuantity(-1)}><Minus className="h-4 w-4" /></button>
-                <input
-                  type="number"
-                  min={1}
-                  max={maxTickets}
-                  className="input text-center"
-                  value={form.quantity}
-                  onChange={(e) => setForm((current) => ({ ...current, quantity: Math.max(1, Math.min(maxTickets, Number(e.target.value) || 1)) }))}
-                />
-                <button type="button" className="btn-outline" onClick={() => updateQuantity(1)}><Plus className="h-4 w-4" /></button>
-              </div>
-              <p className="mt-1 text-xs text-navy/60">Max {maxTickets} ticket{maxTickets === 1 ? "" : "s"} per member</p>
+          {/* Member Contact — required by backend (phone for INDIAN, email for OVERSEAS) */}
+          <div>
+            <label className="label">
+              {isIndian ? "Member Mobile Number" : "Member Email"}
+              <span className="text-navy/40">
+                {isIndian ? " (Razorpay sends the payment link here via SMS)" : " (Razorpay sends the payment link here)"}
+              </span>
+            </label>
+            {isIndian ? (
+              <input
+                type="tel"
+                className="input"
+                placeholder="e.g. 9876543210"
+                inputMode="numeric"
+                pattern="[6-9][0-9]{9}"
+                maxLength={10}
+                value={memberContact}
+                onChange={(e) => setMemberContact(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              />
+            ) : (
+              <input
+                type="email"
+                className="input"
+                placeholder="member@example.com"
+                value={memberContact}
+                onChange={(e) => setMemberContact(e.target.value)}
+              />
+            )}
+            {memberContact && !contactValid && (
+              <p className="mt-1 text-xs text-red-600">
+                {isIndian ? "Enter a valid 10-digit mobile number" : "Enter a valid email address"}
+              </p>
+            )}
+          </div>
+
+          {/* Member Type */}
+          <div>
+            <label className="label">Member Type</label>
+            <div className="flex gap-3">
+              {(["INDIAN", "OVERSEAS"] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setForm((current) => ({ ...current, memberType: type }))}
+                  className={`btn ${form.memberType === type ? "btn-dark" : "btn-outline"}`}
+                >
+                  {type}
+                </button>
+              ))}
             </div>
           </div>
 
-          {!isFreeEvent && (
+          {/* Member tickets */}
+          <div>
+            <label className="label">Member tickets</label>
+            <div className="flex items-center gap-3">
+              <button type="button" className="btn-outline" onClick={() => updateQuantity("member", -1)}><Minus className="h-4 w-4" /></button>
+              <input
+                type="number"
+                min={1}
+                max={maxMemberTickets}
+                className="input text-center"
+                value={form.memberCount}
+                onChange={(e) => setForm((current) => ({ ...current, memberCount: Math.max(1, Math.min(maxMemberTickets, Number(e.target.value) || 1)) }))}
+              />
+              <button type="button" className="btn-outline" onClick={() => updateQuantity("member", 1)}><Plus className="h-4 w-4" /></button>
+            </div>
+            <p className="mt-1 text-xs text-navy/60">Max {maxMemberTickets} ticket{maxMemberTickets === 1 ? "" : "s"} per member</p>
+          </div>
+
+          {/* Guest tickets */}
+          {hasGuests && (
             <div>
-              <label className="label">Action</label>
-              <div className="flex gap-3">
-                {(["PAY_AT_GATE", "COMPLIMENTARY"] as const).map((action) => (
-                  <button
-                    key={action}
-                    type="button"
-                    onClick={() => setForm((current) => ({ ...current, action }))}
-                    className={`btn ${form.action === action ? "btn-dark" : "btn-outline"}`}
-                  >
-                    {action === "PAY_AT_GATE" ? "Pay at Gate" : "Complimentary"}
-                  </button>
-                ))}
+              <label className="label">Guest tickets</label>
+              <div className="flex items-center gap-3">
+                <button type="button" className="btn-outline" onClick={() => updateQuantity("guest", -1)}><Minus className="h-4 w-4" /></button>
+                <input
+                  type="number"
+                  min={0}
+                  max={maxGuestTickets}
+                  className="input text-center"
+                  value={form.guestCount}
+                  onChange={(e) => setForm((current) => ({ ...current, guestCount: Math.max(0, Math.min(maxGuestTickets, Number(e.target.value) || 0)) }))}
+                />
+                <button type="button" className="btn-outline" onClick={() => updateQuantity("guest", 1)}><Plus className="h-4 w-4" /></button>
               </div>
+              <p className="mt-1 text-xs text-navy/60">Max {maxGuestTickets} guest ticket{maxGuestTickets === 1 ? "" : "s"}</p>
             </div>
           )}
 
+          {/* Action */}
+          {!isFreeEvent && (
+            <div>
+              <label className="label">Payment Action</label>
+              <div className="grid gap-3 md:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => setAction("PAY_AT_GATE")}
+                  className={`card flex flex-col items-start gap-1 p-3 text-left transition-colors ${action === "PAY_AT_GATE" ? "border-navy ring-2 ring-navy/20" : "hover:border-navy/30"}`}
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold text-navy">
+                    <Wallet className="h-4 w-4" /> Pay at Gate
+                  </span>
+                  <span className="text-xs text-navy/60">Member pays cash/card at the venue</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAction("ONLINE")}
+                  className={`card flex flex-col items-start gap-1 p-3 text-left transition-colors ${action === "ONLINE" ? "border-navy ring-2 ring-navy/20" : "hover:border-navy/30"}`}
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold text-navy">
+                    <CreditCard className="h-4 w-4" /> Online
+                  </span>
+                    <span className="text-xs text-navy/60">Razorpay Payment Link created for the member; seat held now</span>
+                </button>
+                {role === "ADMIN" && (
+                  <button
+                    type="button"
+                    onClick={() => setAction("COMPLIMENTARY")}
+                    className={`card flex flex-col items-start gap-1 p-3 text-left transition-colors ${action === "COMPLIMENTARY" ? "border-navy ring-2 ring-navy/20" : "hover:border-navy/30"}`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-navy">
+                      <Gift className="h-4 w-4" /> Complimentary
+                    </span>
+                    <span className="text-xs text-navy/60">Fee waived — \u20b90.00</span>
+                  </button>
+                )}
+              </div>
+              {action === "ONLINE" && (
+                <p className="mt-2 text-xs text-navy/50">
+                  A Razorpay Payment Link will be created for {isIndian ? `+91 ${memberContact || "…"}` : memberContact.trim() || "…"} — the seat is held as LINK_PENDING until payment is confirmed.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Order Summary */}
           <div className="card bg-navy/5 p-4">
             <div className="label">Order Summary</div>
             <div className="text-lg font-semibold text-navy">
               {isFreeEvent
                 ? "Free"
-                : `${paidTickets} × ${formatAmount(ticketPrice)} = ${formatAmount(orderTotal)}`}
+                : `${paidMemberTickets} × ${formatAmount(memberPrice)}${paidGuestTickets > 0 ? ` + ${paidGuestTickets} × ${formatAmount(guestPrice)}` : ""} = ${formatAmount(orderTotal)}`}
             </div>
-            {freeTickets > 0 && form.quantity > 0 && (
-              <div className="text-xs text-green-700 font-medium">
-                Includes {Math.min(form.quantity, freeTickets)} free ticket(s) per registration
-              </div>
-            )}
             <div className="mt-1 text-sm text-navy/70">
-              {selectedEvent ? `${selectedEvent.title} · ${formatDateTime(selectedEvent.eventDate, selectedEvent.startTime)}` : "Select an event to continue"}
+              {form.memberCount + form.guestCount} ticket{(form.memberCount + form.guestCount) !== 1 ? "s" : ""}
+              {paidMemberTickets !== form.memberCount || paidGuestTickets !== form.guestCount
+                ? ` (${paidMemberTickets} member + ${paidGuestTickets} guest paid)`
+                : ""}
+            </div>
+            <div className="mt-1 text-sm text-navy/70">
+              {selectedEvent ? `${selectedEvent.title} \u00b7 ${formatDateTime(selectedEvent.eventDate, selectedEvent.startTime)}` : "Select an event to continue"}
             </div>
           </div>
 
+          {/* Submit */}
           <button type="submit" className="btn-primary w-full md:w-auto" disabled={submitting || !selectedEvent}>
-            {submitting ? "Registering…" : "Register Member"}
+            {submitting ? "Registering..." : "Register Member"}
           </button>
         </form>
       )}
