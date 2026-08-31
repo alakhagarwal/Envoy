@@ -34,33 +34,33 @@ public class DataInitializer {
         return args -> {
 
             // ── ADMIN ──────────────────────────────────────────────────────
-            if (!userRepository.existsByEmail("admin@eventhora.com")) {
+            if (!userRepository.existsByEmail("admin@envoy.com")) {
                 SystemUser admin = SystemUser.builder()
-                        .name("EventHora Admin")
-                        .email("admin@eventhora.com")
+                        .name("Envoy Admin")
+                        .email("admin@envoy.com")
                         .password(passwordEncoder.encode("Admin@1234"))
                         .role(Role.ADMIN)
                         .active(true)
                         .build();
                 userRepository.save(admin);
-                log.info("✅ Seed user created → ADMIN  | admin@eventhora.com / Admin@1234");
+                log.info("Seed user created → ADMIN  | admin@envoy.com / Admin@1234");
             } else {
-                log.info("ℹ️  Seed ADMIN already exists — skipping");
+                log.info("Seed ADMIN already exists — skipping");
             }
 
             // ── STAFF ──────────────────────────────────────────────────────
-            if (!userRepository.existsByEmail("staff@eventhora.com")) {
+            if (!userRepository.existsByEmail("staff@envoy.com")) {
                 SystemUser staff = SystemUser.builder()
-                        .name("EventHora Staff")
-                        .email("staff@eventhora.com")
+                        .name("Envoy Staff")
+                        .email("staff@envoy.com")
                         .password(passwordEncoder.encode("Staff@1234"))
                         .role(Role.STAFF)
                         .active(true)
                         .build();
                 userRepository.save(staff);
-                log.info("✅ Seed user created → STAFF  | staff@eventhora.com / Staff@1234");
+                log.info("Seed user created → STAFF  | staff@envoy.com / Staff@1234");
             } else {
-                log.info("ℹ️  Seed STAFF already exists — skipping");
+                log.info("Seed STAFF already exists — skipping");
             }
         };
     }

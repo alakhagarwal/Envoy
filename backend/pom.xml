@@ -122,6 +122,12 @@
 			<version>1.4.9</version>
 			<scope>compile</scope>
 		</dependency>
+		<!-- Twilio SendGrid — transactional email -->
+		<dependency>
+			<groupId>com.sendgrid</groupId>
+			<artifactId>sendgrid-java</artifactId>
+			<version>4.10.2</version>
+		</dependency>
 	</dependencies>
 
 	<build>

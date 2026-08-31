@@ -38,6 +38,12 @@ import java.util.UUID;
 @Service
 public class RazorpayService {
 
+    private final NotificationService notificationService;
+
+    public RazorpayService(NotificationService notificationService) {
+        this.notificationService = notificationService;
+    }
+
     // ─── Configuration ─────────────────────────────────────────────────────────
 
     @Value("${razorpay.api.key}")
@@ -175,12 +181,15 @@ public class RazorpayService {
                      "Replace with real integration when SMS/email service is ready.", e.getMessage());
         }
 
-        // ─── MOCK DELIVERY: Log the URL until SMS/email service is connected ───
-        // TODO: Replace this block with actual SMS (MSG91/Twilio) or email (SendGrid) call.
-        log.info("[PAYMENT-LINK] 📲 SEND TO MEMBER {} ({}): Payment Link = {}",
-                 contact, memberType, shortUrl);
-        log.info("[PAYMENT-LINK] Amount: ₹{} | Receipt: {} | Expires: {}",
-                 amount, receiptId, expiresAt);
+        // Dispatch notification: email for OVERSEAS, WhatsApp stub log for INDIAN
+        notificationService.sendPaymentLink(
+                contact,
+                memberType,
+                receiptId,
+                shortUrl,
+                description,
+                amount,
+                receiptId);
 
         return new PaymentLinkResult(linkId, shortUrl);
     }
