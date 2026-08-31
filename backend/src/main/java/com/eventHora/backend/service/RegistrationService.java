@@ -50,6 +50,7 @@ public class RegistrationService {
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
     private final RazorpayService razorpayService;
+    private final NotificationService notificationService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // ─── Redis Key Prefixes ────────────────────────────────────────────────────
@@ -202,9 +203,11 @@ public class RegistrationService {
                 .build();
         redisTemplate.opsForValue().set(INTENT_PREFIX + request.getSessionToken(), intent, INTENT_TTL);
 
-        // 10. Mock OTP Delivery — print to console for testing
+        // 10. Dispatch OTP
         String maskedIdentifier = maskIdentifier(session.getIdentifier(), session.getMemberType());
-        log.info("[OTP-LOG] OTP for member {} (session {}): {}", session.getMemberId(), request.getSessionToken(), otp);
+        notificationService.sendOtp(session.getIdentifier(), session.getMemberType(), session.getMemberId(), otp);
+        log.info("[OTP] Dispatched OTP for member {} to {} ({})",
+                session.getMemberId(), maskedIdentifier, session.getMemberType());
 
         return InitiateBookingResponse.builder()
                 .message("OTP sent to " + maskedIdentifier)
@@ -351,6 +354,17 @@ public class RegistrationService {
 
             registrationRepository.save(registration);
             cleanUpRedis(request.getSessionToken());
+
+            notificationService.sendBookingConfirmation(
+                    session.getIdentifier(),
+                    session.getMemberType(),
+                    session.getMemberId(),
+                    ticketReference,
+                    event.getTitle(),
+                    event.getEventDate(),
+                    event.getVenue(),
+                    quantity,
+                    BigDecimal.ZERO);
 
             return RegistrationResponse.builder()
                     .ticketReference(ticketReference)
@@ -511,6 +525,17 @@ public class RegistrationService {
         log.info("[CONFIRM-PAYMENT] Ticket {} CONFIRMED ✅ — paymentId={}",
                 request.getTicketReference(), request.getRazorpayPaymentId());
 
+        notificationService.sendBookingConfirmation(
+                registration.getMemberContact() != null ? registration.getMemberContact() : registration.getMemberId(),
+                registration.getMemberType(),
+                registration.getMemberId(),
+                registration.getTicketReference(),
+                registration.getEvent().getTitle(),
+                registration.getEvent().getEventDate(),
+                registration.getEvent().getVenue(),
+                registration.getQuantity(),
+                registration.getTotalAmount());
+
         return buildRegistrationResponse(registration);
     }
 
@@ -626,6 +651,17 @@ public class RegistrationService {
 
         log.info("[WEBHOOK] Ticket {} CONFIRMED ✅ via webhook — paymentId={}",
                 registration.getTicketReference(), razorpayPaymentId);
+
+        notificationService.sendBookingConfirmation(
+                registration.getMemberContact() != null ? registration.getMemberContact() : registration.getMemberId(),
+                registration.getMemberType(),
+                registration.getMemberId(),
+                registration.getTicketReference(),
+                registration.getEvent().getTitle(),
+                registration.getEvent().getEventDate(),
+                registration.getEvent().getVenue(),
+                registration.getQuantity(),
+                registration.getTotalAmount());
     }
 
     /**
@@ -722,6 +758,17 @@ public class RegistrationService {
 
         log.info("[WEBHOOK] Ticket {} CONFIRMED ✅ via payment_link.paid — paymentId={}",
                 registration.getTicketReference(), razorpayPaymentId);
+
+        notificationService.sendBookingConfirmation(
+                registration.getMemberContact() != null ? registration.getMemberContact() : registration.getMemberId(),
+                registration.getMemberType(),
+                registration.getMemberId(),
+                registration.getTicketReference(),
+                registration.getEvent().getTitle(),
+                registration.getEvent().getEventDate(),
+                registration.getEvent().getVenue(),
+                registration.getQuantity(),
+                registration.getTotalAmount());
     }
 
 
