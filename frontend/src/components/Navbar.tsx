@@ -144,12 +144,20 @@ export default function Navbar() {
           <nav className="hidden md:flex items-center gap-8">
             {!is_staff_or_admin && <Link href="/" className={linkCls("/")}>Home</Link>}
             {!is_staff_or_admin && <Link href="/events" className={linkCls("/events")}>Events</Link>}
-            {session?.role === "ADMIN" && (
+            {is_staff_or_admin && (
               <>
                 <Link href="/admin/dashboard" className={`flex items-center gap-2 text-sm font-medium transition-colors ${pathname.startsWith("/admin/dashboard") ? "text-gold" : "text-white/80 hover:text-white"}`}>
                   <span className="h-[18px] w-[18px] flex items-center justify-center">{icons.dashboard}</span>
                   Dashboard
                 </Link>
+                <Link href="/staff" className={`flex items-center gap-2 text-sm font-medium transition-colors ${pathname === "/staff" || pathname.startsWith("/staff/") ? "text-gold" : "text-white/80 hover:text-white"}`}>
+                  <span className="h-[18px] w-[18px] flex items-center justify-center">{icons.scan}</span>
+                  Gate Scanner
+                </Link>
+              </>
+            )}
+            {session?.role === "ADMIN" && (
+              <>
                 <Link href="/admin/my-events" className={`flex items-center gap-2 text-sm font-medium transition-colors ${pathname.startsWith("/admin/my-events") ? "text-gold" : "text-white/80 hover:text-white"}`}>
                   <span className="h-[18px] w-[18px] flex items-center justify-center">{icons.myEvents}</span>
                   My Events
@@ -163,8 +171,8 @@ export default function Navbar() {
             {!session && memberSession && (
               <Link href="/member/bookings" className={linkCls("/member/bookings")}>My Bookings</Link>
             )}
-            {!is_staff_or_admin && session && <Link href="/profile" className={linkCls("/profile")}>Profile</Link>}
-            {!is_staff_or_admin && !session && memberSession && (
+            {session && <Link href="/profile" className={linkCls("/profile")}>Profile</Link>}
+            {!session && memberSession && (
               <Link href="/member/profile" className={linkCls("/member/profile")}>Profile</Link>
             )}
           </nav>

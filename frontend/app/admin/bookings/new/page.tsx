@@ -489,7 +489,7 @@ export default function AdminDirectBookingPage() {
                     <span className="flex items-center gap-2 text-sm font-semibold text-navy">
                       <Gift className="h-4 w-4" /> Complimentary
                     </span>
-                    <span className="text-xs text-navy/60">Fee waived — \u20b90.00</span>
+                    <span className="text-xs text-navy/60">Fee waived — ₹0.00</span>
                   </button>
                 )}
               </div>
